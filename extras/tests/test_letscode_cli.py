@@ -40,7 +40,7 @@ class Launcher(unittest.TestCase):
             path = os.path.join(self.bin, name)
             with open(path, "w") as f:
                 f.write(STAND_IN)
-            os.chmod(path, 0o755)
+            os.chmod(path, 0o700)
         self.calls = os.path.join(self.dir, "calls")
 
     def run_letscode_cli(self, *args, cwd=None, wsl=True, piped=False, drop=(), **env):
@@ -149,7 +149,7 @@ class Launcher(unittest.TestCase):
         shell = os.path.join(self.dir, "shell")
         with open(shell, "w") as f:
             f.write("#!/bin/sh\npwd\n")
-        os.chmod(shell, 0o755)
+        os.chmod(shell, 0o700)
         _, out, _ = self.run_letscode_cli(*asked[at:at + 2], cwd="/", SHELL=shell)
         self.assertIn(folder, out)
 

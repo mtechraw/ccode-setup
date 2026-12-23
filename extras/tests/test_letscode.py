@@ -24,7 +24,7 @@ class Letscode(unittest.TestCase):
             path = os.path.join(self.dir, name)
             with open(path, "w") as f:
                 f.write(f'#!/bin/sh\nprintf "{name} hud=$LETSCODE_CLI_HUD"; printf " [%s]" "$@"; echo\n')
-            os.chmod(path, 0o755)
+            os.chmod(path, 0o700)
 
     def run_it(self, *args, piped=False, command=None, **overrides):
         """The last line that claude or codex printed."""
@@ -75,13 +75,13 @@ class Letscode(unittest.TestCase):
             if not realpath_works:
                 with open(os.path.join(self.dir, "realpath"), "w") as f:
                     f.write("#!/bin/sh\nexit 127\n")
-                os.chmod(os.path.join(self.dir, "realpath"), 0o755)
+                os.chmod(os.path.join(self.dir, "realpath"), 0o700)
             self.assertEqual(self.run_it("claude", command=os.path.join(folder, "letscode")), "claude hud=1 []")
 
     def test_codex_dashboard_is_part_of_codex(self):
         with open(os.path.join(self.dir, "letscode-hud"), "w") as f:
             f.write('#!/bin/sh\necho "dashboard $*"\n')
-        os.chmod(os.path.join(self.dir, "letscode-hud"), 0o755)
+        os.chmod(os.path.join(self.dir, "letscode-hud"), 0o700)
         self.assertEqual(self.run_it("codex", "models", "12"), "dashboard --attach 12")
 
     def test_batch_use_works_for_both(self):
@@ -102,7 +102,7 @@ class Letscode(unittest.TestCase):
             path = os.path.join(self.dir, name)
             with open(path, "w") as f:
                 f.write(f"#!/bin/sh\n{script}\n")
-            os.chmod(path, 0o755)
+            os.chmod(path, 0o700)
 
         payload = base64.b64encode(f"{self.dir}\0{1}\0router-off\0".encode()).decode()
         log = os.path.join(self.dir, "wt-args")

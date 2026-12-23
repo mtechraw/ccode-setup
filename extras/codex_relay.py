@@ -9,6 +9,7 @@ import shutil
 import signal
 import struct
 import sys
+import tempfile
 import termios
 from pathlib import Path
 
@@ -32,7 +33,8 @@ async def handshake(reader, writer):
             or headers.get(b"sec-websocket-version") != b"13"
             or len(base64.b64decode(key, validate=True)) != 16):
         raise ValueError("invalid upgrade")
-    accept = base64.b64encode(hashlib.sha1(key + GUID).digest())
+    # RFC 6455 specifies SHA-1 for handshake compatibility. It does not authenticate the peer.
+    accept = base64.b64encode(hashlib.sha1(key + GUID, usedforsecurity=False).digest())
     writer.write(b"HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\n"
                  b"Upgrade: websocket\r\nSec-WebSocket-Accept: " + accept + b"\r\n\r\n")
     await writer.drain()
@@ -317,7 +319,7 @@ async def supervise(args, recovery):
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGHUP):
         loop.add_signal_handler(sig, task.cancel)
-    folder = Path(f"/tmp/letscode-{os.getuid()}-{os.getpid()}")
+    folder = Path(tempfile.gettempdir()) / f"letscode-{os.getuid()}-{os.getpid()}"
     folder.mkdir(mode=0o700)
     try:
         return await launch(folder, args, recovery)

@@ -1,0 +1,130 @@
+name: Security
+on:
+  push:
+  pull_request:
+  merge_group:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 5 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Prepare Python with Git and a system Python for launcher fixtures
+        run: |
+          docker build -t letscode-tests - <<'DOCKER'
+          FROM python:3.13-bookworm@sha256:13fd93ea124518ab0c504b2eabd13e11d22706a958c82c0091b0399f22c2f82f
+          RUN git --version && ln -sf /usr/local/bin/python3 /usr/bin/python3
+          DOCKER
+      - name: Verify the Claude plugin test runner
+        run: |
+          curl -fsSL https://storage.googleapis.com/claude-code-dist-86c565f3-f756-42ad-8dfa-d59b1c096819/claude-code-releases/2.1.357/linux-x64/claude -o "$RUNNER_TEMP/claude"
+          echo "13a0a73b1ffac5dd027d6ae91715fe2d23f5c64d6a48ddf70b7012f9ece5dc62  $RUNNER_TEMP/claude" | sha256sum -c -
+          chmod 755 "$RUNNER_TEMP/claude"
+      - name: Run Python and HUD suites offline
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --user 10001:10001 --pids-limit 96 --cpus 1 --memory 512m \
+            --ulimit cpu=90 --ulimit fsize=16777216 --tmpfs /tmp:rw,exec,nosuid,nodev,size=128m \
+            -v "$RUNNER_TEMP/claude:/usr/local/bin/claude:ro" \
+            -v "$GITHUB_WORKSPACE:/src:ro" -w /src letscode-tests \
+            env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp/home TMPDIR=/tmp LANG=C.UTF-8 \
+            timeout 240 bash -ec '
+              mkdir -p "$HOME"
+              for suite in extras/tests/test_*.py plugins/engineering-mentor/tests/test_mentor_gate.py; do
+                echo "$suite"
+                python3 -IB "$suite"
+              done
+              claude plugin test plugins/letscode-cli-hud'
+
+  static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: ShellCheck
+        run: shellcheck --severity=error install.sh extras/letscode extras/letscode-cli extras/statusline.sh plugins/*/hooks/*.sh
+      - name: Install analysis tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/pip" install -r .github/security/requirements.txt
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+      - name: Bandit
+        run: bandit -ll -r extras plugins assets docs extras/letscode-cli-boot extras/letscode-cli-models extras/letscode-hud
+      - name: Run Semgrep rules with OpenGrep
+        run: |
+          curl -fsSL https://github.com/opengrep/opengrep/releases/download/v2.2.0/opengrep_linux_x86 -o "$RUNNER_TEMP/opengrep"
+          echo "c5c4eaa125fb86348107e90faedee4fb8dfcd69b02eede3d035a7dd798e73a74  $RUNNER_TEMP/opengrep" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/opengrep"
+          "$RUNNER_TEMP/opengrep" scan --strict --error --config .github/security/semgrep.yml extras plugins assets docs
+
+  supply-chain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Gitleaks
+        run: |
+          curl -fsSL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o "$RUNNER_TEMP/gitleaks.tar.gz"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact=100 --log-opts="--all" .
+      - name: OSV-Scanner
+        run: |
+          curl -fsSL https://github.com/google/osv-scanner/releases/download/v2.8.1/osv-scanner_linux_amd64 -o "$RUNNER_TEMP/osv-scanner"
+          echo "57f5f728d1d2e5fe74c38e9e900d3ce707316b206360cfc3a798eb997d183b1f  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+          "$RUNNER_TEMP/osv-scanner" scan source -r .
+
+  codeql:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, javascript-typescript]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          upload: never
+          output: ${{ runner.temp }}/sarif
+      - name: Check CodeQL results
+        run: |
+          jq -s -e '
+            [.[].runs[]] | length > 0 and all(.[]; (.results | type == "array" and length == 0))
+          ' "$RUNNER_TEMP"/sarif/*.sarif || {
+            jq -r '.runs[].results[] | [.ruleId, .locations[0].physicalLocation.artifactLocation.uri] | @tsv' "$RUNNER_TEMP"/sarif/*.sarif
+            exit 1
+          }
+
+  gate:
+    name: Security gate
+    if: always()
+    needs: [tests, static, supply-chain, codeql]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every job to pass
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"

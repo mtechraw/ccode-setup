@@ -38,7 +38,7 @@ class Install(unittest.TestCase):
             path = os.path.join(home, "bin", "claude")
             with open(path, "w") as f:
                 f.write(STAND_IN)
-            os.chmod(path, 0o755)
+            os.chmod(path, 0o700)
             open(os.path.join(home, "calls"), "w").close()
             commands = os.path.join(home, ".local", "bin")
             os.makedirs(commands)

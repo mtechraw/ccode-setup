@@ -264,6 +264,21 @@ class Routing(unittest.IsolatedAsyncioTestCase):
         self.r.client(response)
         self.assertIs(self.out[-1], response)
 
+    async def test_cancelled_approval_prevents_fallback_replay(self):
+        self.assertEqual(await self.ask(), LUNA)
+        screen_id = self.screen_turn()
+        self.r.server(dict(id=42, result=dict(turn=dict(id="a"))))
+        approval = dict(id=73, method="item/commandExecution/requestApproval",
+                        params=dict(threadId="t", turnId="a"))
+        self.r.server(approval)
+        self.assertEqual(self.ui[-1], dict(approval, params=dict(threadId="t", turnId=screen_id)))
+        cancel = dict(id=73, result=dict(decision="cancel"))
+        before = len(self.out)
+        self.r.client(cancel)
+        self.event("turn/completed", turn=dict(id="a", status="failed",
+                                               error=dict(codexErrorInfo="modelNotFound")))
+        self.assertEqual(self.out[before:], [cancel])
+
     def test_live_board_without_session_log(self):
         self.event("thread/tokenUsage/updated", tokenUsage=dict(
             last=dict(totalTokens=45), total=dict(totalTokens=70), modelContextWindow=100))
@@ -378,6 +393,14 @@ class Routing(unittest.IsolatedAsyncioTestCase):
         self.assertIn("max_concurrent_threads_per_session=3", args)
         for role, model in zip(("quick", "builder", "expert"), (LUNA, SOL, ASTRA)):
             self.assertIn(model, (self.root / (role + ".toml")).read_text())
+
+    def test_read_only_roles_keep_sandbox_on_model_fallback(self):
+        for available in (None, set()):
+            helper_args(self.root, available, "configured")
+            for role in ("quick", "explorer", "reviewer", "researcher", "sweep"):
+                with self.subTest(role=role, available=available):
+                    lines = (self.root / (role + ".toml")).read_text().splitlines()
+                    self.assertIn('sandbox_mode = "read-only"', lines)
 
     def test_prompt(self):
         data = json.loads(prompt("first" + "x"*5000 + "last", "a"*2000))

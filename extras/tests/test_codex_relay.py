@@ -6,10 +6,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import AsyncMock, Mock, patch
 
 EXTRAS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(EXTRAS))
-from codex_relay import frame, handshake, pinned, rating_params, receive
+from codex_relay import Rater, frame, handshake, pinned, rating_params, receive
+from codex_router import LUNA
 
 
 FAKE_SCREEN = """import os, socket, sys, time
@@ -55,6 +57,19 @@ class Socket(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(p["dynamicTools"], [])
         self.assertEqual(p["environments"], [])
         self.assertEqual(p["approvalPolicy"], "never")
+        self.assertEqual(p["sandbox"], "read-only")
+
+    async def test_rating_requires_isolation_before_sending_text(self):
+        for flags in ({}, {"isolatedDynamicTools": False}):
+            with self.subTest(flags=flags):
+                rater = Rater()
+                proc = rater.proc = Mock(returncode=None)
+                rater.call = AsyncMock(return_value=dict(model=LUNA, thread={"id": "test"}, **flags))
+                with self.assertRaisesRegex(ValueError, "classifier isolation"):
+                    await rater("dummy request", "dummy answer")
+                rater.call.assert_awaited_once_with("thread/start", **rating_params())
+                proc.kill.assert_called_once_with()
+                self.assertIsNone(rater.proc)
 
     def test_model_flags(self):
         for args in [["--model", "custom"], ["resume", "--model=custom"], ["-mcustom"], ["--oss"],
@@ -75,7 +90,7 @@ class Socket(unittest.IsolatedAsyncioTestCase):
             for name in ("letscode-cli-boot", "codex"):
                 cmd = Path(folder) / name
                 cmd.write_text("#!/bin/sh\n" + ('echo "plain $*"' if name == "codex" else "exit 0"))
-                cmd.chmod(0o755)
+                cmd.chmod(0o700)
             master, slave = pty.openpty()
             self.addCleanup(os.close, master)
             self.addCleanup(os.close, slave)
@@ -97,7 +112,7 @@ case "$1" in
   *) echo "plain $*" ;;
 esac
 """)
-            stub.chmod(0o755)
+            stub.chmod(0o700)
             master, slave = pty.openpty()
             self.addCleanup(os.close, master)
             self.addCleanup(os.close, slave)
@@ -122,7 +137,7 @@ case "$1" in
   --remote) {remote.format(python=sys.executable, folder=folder)} ;;
 esac
 """)
-            stub.chmod(0o755)
+            stub.chmod(0o700)
             master, slave = pty.openpty()
             self.addCleanup(os.close, master)
             self.addCleanup(os.close, slave)
@@ -170,6 +185,16 @@ esac
         text = " ".join(line for line, style in rows)
         for word in ("custom", "sub", "working", "3,456", "quick helper"):
             self.assertIn(word, text)
+
+    def test_dashboard_discovers_private_session_in_custom_temp_directory(self):
+        hud = runpy.run_path(str(EXTRAS / "letscode-hud"))
+        with tempfile.TemporaryDirectory() as root, patch("tempfile.gettempdir", return_value=root):
+            pid = os.getpid()
+            folder = Path(root) / f"letscode-{os.getuid()}-{pid}"
+            folder.mkdir(mode=0o700)
+            (folder / "models.json").write_text('[{"role":"main"}]')
+            self.assertEqual(list(hud["active_sessions"]()), [pid])
+            self.assertEqual(hud["read_models"](pid), [{"role": "main"}])
 
 
 if __name__ == "__main__":

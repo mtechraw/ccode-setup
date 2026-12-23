@@ -31,7 +31,7 @@ class Boot(unittest.TestCase):
             for cli in ("claude", "codex"):
                 stub = Path(folder) / cli
                 stub.write_text('#!/bin/sh\necho "started $*"\n')
-                stub.chmod(0o755)
+                stub.chmod(0o700)
             env = dict(PATH=f"{folder}:/usr/bin:/bin", TERM="xterm", HOME=folder,
                        LETSCODE_CLI_NO_PANES="1", LETSCODE_NO_ROUTER="1", LANG="en_US.UTF-8")
             master, slave = pty.openpty()

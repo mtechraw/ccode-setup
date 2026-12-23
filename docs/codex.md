@@ -6,14 +6,37 @@
 
 `letscode codex` shows the rotating **aicode by mukesh** logo for two seconds (press any key to skip or set `CCODE_NO_BOOT=1`) and starts `codex`. Arguments are passed on, for example `letscode codex resume --last`.
 
-On WSL with Windows Terminal it opens its own window in the same folder, with a sidebar on the right:
+## Automatic model choice
 
-- Click the sidebar and press **1–5** for Overview, Metrics, Files, Commands and History. The arrow keys and Page Up/Down scroll.
-- It reads the active Codex session's recorded usage, tools, file activity and commands. Files also shows Git changes.
-- Cost shows as unreported when Codex gives no billing figure.
-- The sidebar closes when Codex exits. `CCODE_NO_HUD=1 letscode codex` starts without it.
+Sign in with the Codex CLI as usual. The launcher uses that login without an extra API key or Python packages. Routing applies to interactive Codex chats. Batch commands, pipes and plain `codex` keep the standard CLI behavior.
 
-On Linux and macOS, it runs in the current terminal without the sidebar.
+| Request | Model | Helper for that work |
+|---|---|---|
+| Quick fact, lookup or simple command | GPT-6 Luna | `quick` for read-only checks |
+| Small change, explaining or debugging one file | GPT-6.2 Sol | `builder` for contained changes |
+| New feature, design, difficult bug or many files | GPT-6.3 Astra | `expert` for difficult investigations |
+
+Luna rates a new request at low effort in an ephemeral thread with tools disabled. The classifier receives the last 1,000 characters of the answer and up to 4,000 characters of the request. Longer messages keep the first and last 2,000 characters. The classifier treats them as data. Uncertain ratings move up one level. A missing or invalid rating or a delay of three seconds sends the turn to Astra.
+
+- A short go-ahead such as “yes” keeps the previous model. Accepting a proposed plan uses Astra.
+- Switching models can lose cached input. After Astra answers, the launcher keeps it for one hour from its latest answer or until compaction. Resumed conversations start with Astra considered loaded. Above 90,000 context tokens, automatic routing never selects a lower tier.
+- `letscode codex --model MODEL`, a selection with `/model`, and options that choose a model, provider or profile (`--oss`, `--local-provider`, `--profile`, `-c model=…`) turn off automatic routing. Nothing is sent for rating then. Start another launcher session to use automatic choice again. An active mentor task suspends routing.
+- The model cannot change during an answer. Steering and interrupts pass through, and Esc also stops a message that is still being rated.
+- An absent model uses the configured default. A model rejection or overload can retry once on that default before any output, approvals or tools. The screen warns about fallback. After work has started, the relay leaves an error visible to avoid duplicating actions. It never retries an interrupted turn.
+
+## Helpers and Models tab
+
+Ask Codex to use `quick`, `builder` and `expert` in parallel for independent tasks. The launcher creates temporary [agent configuration files](https://developers.openai.com/codex/config-reference/) and sets `agents.max_concurrent_threads_per_session` to three for this app server. It leaves your personal agent files alone. Codex decides when to delegate.
+
+Windows Terminal on WSL opens the sidebar automatically. Set `CCODE_NO_HUD=1` in your WSL profile to skip it. On Linux and macOS, run `letscode codex models` in another terminal. If several sessions are open, use `letscode codex models PID` with a listed process ID. Press **1–6** for Models, Overview, Metrics, Files, Commands and History. Use the arrow keys or Page Up/Down to scroll and **q** to close the dashboard.
+
+Models shows each main or helper model, working or idle status, reported tokens and the reason for the choice. Token counts are per session and include cached input. They exclude the separate rating calls and are not a billing estimate. Other tabs read the normal Codex session log when available.
+
+## Compatibility and recovery
+
+The launcher connects the real Codex screen to the experimental [Codex app server](https://developers.openai.com/codex/app-server/) over a Unix socket in a private temporary directory. It opens no TCP port. The dashboard snapshot contains model status, fixed reason labels, counts and the session log path. It contains no prompts, replies or tool arguments. Codex still maintains its own normal history.
+
+The protocol was checked with Codex CLI 0.180.0. If the relay or server fails, the launcher prints a warning and opens standard Codex, resuming the known thread when possible. If you started with options such as `--sandbox`, it prints the resume command instead, so that a chat never reopens with fewer restrictions. To bypass it explicitly, run `LETSCODE_NO_ROUTER=1 letscode codex`. After exit the socket is removed. Reopen with `letscode codex resume --last` or `letscode codex resume THREAD_ID` instead of using a temporary remote address printed on exit.
 
 ## The mentor in Codex
 

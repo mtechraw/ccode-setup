@@ -4,3 +4,12 @@ __pycache__/
 .DS_Store
 .superpowers/
 plugins/*/.claude-plugin/types/
+# Backups and leftovers
+*.bak
+*.bak-*
+*.orig
+*.rej
+*.swp
+*.tmp
+*~
+*.bundle

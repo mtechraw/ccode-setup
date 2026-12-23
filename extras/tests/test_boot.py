@@ -33,7 +33,7 @@ class Boot(unittest.TestCase):
                 stub.write_text('#!/bin/sh\necho "started $*"\n')
                 stub.chmod(0o755)
             env = dict(PATH=f"{folder}:/usr/bin:/bin", TERM="xterm", HOME=folder,
-                       CCODE_NO_PANES="1", LANG="en_US.UTF-8")
+                       CCODE_NO_PANES="1", LETSCODE_NO_ROUTER="1", LANG="en_US.UTF-8")
             master, slave = pty.openpty()
             self.addCleanup(os.close, master)
             self.addCleanup(os.close, slave)

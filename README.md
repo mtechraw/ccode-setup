@@ -2,7 +2,7 @@
 
 # letscode
 
-**One command for [Claude Code](https://code.claude.com/docs/en/overview) and [Codex](https://github.com/openai/codex), with a workspace that picks the right Claude model for each question.**
+**One command for [Claude Code](https://code.claude.com/docs/en/overview) and [Codex](https://github.com/openai/codex), with automatic model selection for both tools.**
 
 ```bash
 letscode claude    # open Claude Code
@@ -20,15 +20,15 @@ letscode codex     # open Codex
 
 Both commands open with a centered, rotating **aicode by mukesh** logo. It runs for two seconds on each interactive launch. Press any key to skip it. The terminal draws the logo directly, so no image files or graphics packages are needed. Plain `claude` and `codex` keep their usual startup.
 
-- **Automatic model choice.** Quick questions go to Haiku, everyday coding to Sonnet, and complex or new work to Opus.
+- **Claude model choice.** Quick questions go to Haiku, everyday coding to Sonnet, and complex or new work to Opus.
 - **Parallel helpers.** Up to three subagents work at the same time on independent parts of a task.
 - **A three-part window** on Windows Terminal: the chat, a normal terminal, and a live list of the models at work.
 - **Coding skills, ready to use**: code review, debugging, testing, security checks and more. See [Built-in skills](#built-in-skills).
 - **A dashboard** (`/hud`) with metrics, files, commands and history.
 - **An engineering mentor** (`/engineering-mentor`) that makes sure you understand a change before Claude writes it. See [docs/mentor.md](docs/mentor.md).
-- **Codex too**: `letscode codex` opens Codex with a project sidebar and the same mentor. See [docs/codex.md](docs/codex.md).
+- **Codex model choice.** `letscode codex` routes lookups to Luna, everyday coding to Sol and complex work to Astra. Once Astra has the conversation loaded, it stays on Astra for up to an hour to preserve the prompt cache. See [Codex routing and helpers](docs/codex.md).
 
-The model choice, helpers and dashboard only work in sessions you start with `letscode claude`. Plain `claude` keeps its own models and look.
+Plain `claude` and `codex` keep their usual model settings. Codex routing uses the experimental app server interface and can only change the model between answers. Choose `/model` to take over or use `LETSCODE_NO_ROUTER=1 letscode codex` to skip the relay.
 
 ```
 ┌──────────────────────────────┬───────────────────────┐
@@ -193,10 +193,12 @@ letscode claude --model opus         # always use this model
 letscode claude -p "summarize this"  # plain claude, no window
 
 letscode codex                       # Codex, in the current folder
-letscode codex resume --last         # any codex option works
+letscode codex resume --last         # continue a conversation
+letscode codex --model MODEL         # disable automatic selection
+letscode codex models                # Codex models and activity, in another terminal
 ```
 
-`letscode` without `claude` or `codex` only shows this short help. In a Claude chat:
+Run `letscode` without arguments for help. These commands work in a Claude chat.
 
 | Command | What it does |
 |---|---|
@@ -309,6 +311,8 @@ claude plugin test plugins/ccode-hud
 python3 -I extras/tests/test_ccode.py
 python3 -I extras/tests/test_boot.py
 python3 -I extras/tests/test_letscode.py
+python3 -I extras/tests/test_codex_router.py
+python3 -I extras/tests/test_codex_relay.py
 python3 -I extras/tests/test_ccode_models.py
 python3 -I extras/tests/test_install.py
 python3 -I plugins/engineering-mentor/tests/test_mentor_gate.py

@@ -57,7 +57,7 @@ class Letscode(unittest.TestCase):
         self.assertEqual(self.run_it("codex", "resume", "--last"), "codex hud= [resume] [--last]")
 
     def test_anything_else_opens_nothing_and_shows_the_two_commands(self):
-        for args, code in (([], 2), (["resume", "--last"], 2), (["fix the claude login"], 2), (["--help"], 0)):
+        for args, code in (([], 2), (["resume", "--last"], 2), (["fix the claude login"], 2), (["models"], 2), (["--model", "custom"], 2), (["--help"], 0)):
             done = subprocess.run([os.path.join(self.dir, "letscode"), *args], capture_output=True, text=True, timeout=10,
                                   env={"PATH": f"{self.dir}:/usr/bin:/bin", "HOME": self.dir})
             out = done.stdout + done.stderr
@@ -76,6 +76,12 @@ class Letscode(unittest.TestCase):
                     f.write("#!/bin/sh\nexit 127\n")
                 os.chmod(os.path.join(self.dir, "realpath"), 0o755)
             self.assertEqual(self.run_it("claude", command=os.path.join(folder, "letscode")), "claude hud=1 []")
+
+    def test_codex_dashboard_is_part_of_codex(self):
+        with open(os.path.join(self.dir, "letscode-hud"), "w") as f:
+            f.write('#!/bin/sh\necho "dashboard $*"\n')
+        os.chmod(os.path.join(self.dir, "letscode-hud"), 0o755)
+        self.assertEqual(self.run_it("codex", "models", "12"), "dashboard --attach 12")
 
     def test_batch_use_works_for_both(self):
         self.assertEqual(self.run_it("claude", "-p", "hi", piped=True), "claude hud= [-p] [hi]")

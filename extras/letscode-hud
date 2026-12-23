@@ -27,7 +27,7 @@ def project_status(directory):
     return [branch.removeprefix("## "), "", f"Changed files ({len(changes)})", *changes]
 
 
-TABS = ("Overview", "Metrics", "Files", "Commands", "History")
+TABS = ("Models", "Overview", "Metrics", "Files", "Commands", "History")
 
 
 def rollout(pid, current):
@@ -307,6 +307,30 @@ def panel_rows(rows, width):
     return framed
 
 
+def model_rows(models, width):
+    rows = []
+    for item in models:
+        status = "working" if item["working"] else "idle"
+        role = "" if item["role"] == "idle" else item["role"] + " · "
+        for text, style in ((item["model"], "heading"),
+                            (f'{role}{status} · {number(item["tokens"])} tokens', "text"),
+                            (item["reason"], "muted")):
+            clean = "".join(c if c.isprintable() else " " for c in text)
+            rows.extend((part, style) for part in textwrap.wrap(clean, width))
+        rows.append(("", "text"))
+    return rows or [("Waiting for model data…", "muted")]
+
+
+def read_models(pid):
+    path = Path(f"/tmp/letscode-{os.getuid()}-{pid}/models.json")
+    try:
+        if path.parent.stat().st_uid == os.getuid():
+            return json.loads(path.read_text())
+    except (OSError, ValueError):
+        pass
+    return []
+
+
 def dashboard(screen, pid, attached_log=None):
     screen.keypad(True)
     screen.timeout(300)
@@ -321,13 +345,19 @@ def dashboard(screen, pid, attached_log=None):
     next_refresh = next_git = 0
     git_directory = None
     process = Path("/proc") / str(pid)
-    while process.exists():
+    while True:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            break
         if time.monotonic() >= next_refresh:
             try:
                 directory = os.readlink(process / "cwd")
             except FileNotFoundError:
-                break
-            path = attached_log or rollout(pid, session.path)
+                directory = os.getcwd()
+            models = read_models(pid)
+            recorded = models[0].get("rollout") if models else None
+            path = attached_log or (Path(recorded) if recorded else rollout(pid, session.path))
             if path and path != session.path:
                 session = Session(path)
             next_refresh = time.monotonic() + 2
@@ -353,12 +383,14 @@ def dashboard(screen, pid, attached_log=None):
 
         pad = 1 if width >= 16 else 0
         inner = max(1, width - 2 * pad)
-        state = ("Working" if session.working else "Idle") if session.meta else "Waiting"
+        models = read_models(pid)
+        working = any(row["working"] for row in models) if models else session.working
+        state = ("Working" if working else "Idle") if models or session.meta else "Waiting"
         title = "Codex"
         write(0, pad, title, styles["heading"])
         if inner >= len(title) + len(state) + 4:
             write(0, width - pad - len(state) - 2, "● " + state,
-                  styles["meter"] if session.working else styles["status"])
+                  styles["meter"] if working else styles["status"])
 
         # Keep every shortcut on one line, expanding its label as space permits.
         labels = [f" {i} {name} " for i, name in enumerate(TABS, 1)]
@@ -366,14 +398,16 @@ def dashboard(screen, pid, attached_log=None):
             labels = [f" {i} {name} " if i == tab + 1 else f" {i} "
                       for i, name in enumerate(TABS, 1)]
         if sum(map(len, labels)) > inner:
-            labels = [str(i) for i in range(1, 6)]
+            labels = [str(i) for i in range(1, len(TABS) + 1)]
         col = pad
         for index, label in enumerate(labels):
             write(1, col, label, styles["active"] if index == tab else styles["muted"])
             col += len(label)
 
         panel_width = max(4, inner)
-        rows = session.rows(tab, directory, git, max(1, panel_width - 4))
+        content_width = max(1, panel_width - 4)
+        rows = (model_rows(models, content_width) if tab == 0
+                else session.rows(tab - 1, directory, git, content_width))
         body = panel_rows(rows, panel_width)
         start = 3 if height >= 12 else 2
         page = max(1, height - start - 1)
@@ -384,14 +418,16 @@ def dashboard(screen, pid, attached_log=None):
                 write(row, pad + panel_width - 1, "│", styles["border"])
             write(row, pad + 2, content, styles[role])
         position = f"{offset + 1}–{min(offset + page, len(body))}/{len(body)}"
-        hint = "1–5 tabs   ↑↓ scroll"
+        hint = "1–6 tabs   ↑↓ scroll"
         if len(hint) + len(position) + 2 > inner:
             hint = "↑↓"
         write(height - 1, pad, hint, styles["muted"])
         if len(hint) + len(position) < inner:
             write(height - 1, width - pad - len(position), position, styles["muted"])
         key = screen.getch()
-        if ord("1") <= key <= ord("5"):
+        if key in (ord("q"), 27):
+            break
+        if ord("1") <= key <= ord("6"):
             tab, offset = key-ord("1"), 0
         elif key in (9, curses.KEY_RIGHT, curses.KEY_LEFT):
             tab, offset = (tab + (-1 if key == curses.KEY_LEFT else 1)) % len(TABS), 0
@@ -399,7 +435,31 @@ def dashboard(screen, pid, attached_log=None):
             offset += {curses.KEY_DOWN: 1, curses.KEY_UP: -1, curses.KEY_NPAGE: page, curses.KEY_PPAGE: -page}[key]
 
 
+def choose_pid(active, args):
+    if not active:
+        raise SystemExit("No active `letscode codex` session found.")
+    if not args and len(active) == 1:
+        return active[0]
+    if len(args) == 1 and args[0].isdigit() and int(args[0]) in active:
+        return int(args[0])
+    raise SystemExit("Run letscode codex models PID with one of " + ", ".join(map(str, active)))
+
+
+def active_sessions():
+    for path in Path("/tmp").glob(f"letscode-{os.getuid()}-*/models.json"):
+        try:
+            pid = int(path.parent.name.split("-")[-1])
+            if pid > 0 and read_models(pid):
+                os.kill(pid, 0)
+                yield pid
+        except (ValueError, OSError):
+            continue
+
+
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--attach"]:
+        curses.wrapper(dashboard, choose_pid(sorted(active_sessions()), sys.argv[2:]))
+        sys.exit(0)
     # An already-running client can use a separate app-server process for its log.
     attached_log = Path(sys.argv[2]) if len(sys.argv) > 2 else None
     curses.wrapper(dashboard, int(sys.argv[1]), attached_log)

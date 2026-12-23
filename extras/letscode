@@ -10,6 +10,8 @@ Usage:
   letscode claude [options]   open the Claude Code workspace
   letscode codex [options]    open Codex
   letscode codex models       show the Codex models and activity in this terminal
+  letscode activity [paths...] monitor tasks and Git changes
+  letscode team --help        manage isolated tasks and progress
 
 Options are passed on, for example: letscode claude --resume
 EOF
@@ -31,6 +33,8 @@ if [[ ${1:-} == --ccode-window && ${2:-} =~ ^ccode-[0-9]+-[0-9]+$ && $# == 3 ]];
 else
   # Only what was typed names the tool: inside the new window, the arguments are already Codex's own.
   case "${1:-}" in
+    team) shift; exec python3 -B "$bin_dir/team.py" "$@" ;;
+    activity) shift; exec "$bin_dir/letscode-hud" --board "$@" ;;
     claude) shift; exec "$bin_dir/ccode" "$@" ;;
     codex) shift ;;
     -h|--help|help) usage; exit 0 ;;

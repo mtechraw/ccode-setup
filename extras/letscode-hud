@@ -331,6 +331,28 @@ def read_models(pid):
     return []
 
 
+def board_snapshot(pid, session):
+    try:
+        session.refresh()
+    except OSError:
+        pass
+    models = read_models(pid)
+    usage = session.info.get("last_token_usage") or {}
+    context = dict(tokens=usage.get("total_tokens"),
+                   window=session.info.get("model_context_window") or session.meta.get("context_window"))
+    main = models[0] if models else {}
+    context = main.get("context") or context
+    limits = []
+    for key in ("primary", "secondary"):
+        part = main.get("limits", {}).get(key) or session.limits.get(key) or {}
+        if part.get("used_percent") is not None:
+            minutes = part.get("window_minutes")
+            limits.append(dict(kind={300: "5h", 10080: "7d"}.get(minutes, f"{minutes} min"),
+                               resetsAt=part.get("resets_at"), percentUsed=part["used_percent"]))
+    return dict(agents=[m for m in models if m["role"] == "sub"], context=context,
+                limits=limits, loadedUntil=main.get("loadedUntil", 0))
+
+
 def dashboard(screen, pid, attached_log=None):
     screen.keypad(True)
     screen.timeout(300)
@@ -418,16 +440,29 @@ def dashboard(screen, pid, attached_log=None):
                 write(row, pad + panel_width - 1, "│", styles["border"])
             write(row, pad + 2, content, styles[role])
         position = f"{offset + 1}–{min(offset + page, len(body))}/{len(body)}"
-        hint = "1–6 tabs   ↑↓ scroll"
+        hint = "1–6 tabs  a activity  ↑↓ scroll"
         if len(hint) + len(position) + 2 > inner:
-            hint = "↑↓"
+            hint = "a activity"
         write(height - 1, pad, hint, styles["muted"])
         if len(hint) + len(position) < inner:
             write(height - 1, width - pad - len(position), position, styles["muted"])
         key = screen.getch()
         if key in (ord("q"), 27):
             break
-        if ord("1") <= key <= ord("6"):
+        if key == ord("a"):
+            from board import monitor
+            def snapshot():
+                return board_snapshot(pid, session)
+            def alive():
+                try:
+                    os.kill(pid, 0)
+                    return True
+                except ProcessLookupError:
+                    return False
+            monitor(screen, [directory], snapshot, alive)
+            styles = palette()
+            screen.timeout(300)
+        elif ord("1") <= key <= ord("6"):
             tab, offset = key-ord("1"), 0
         elif key in (9, curses.KEY_RIGHT, curses.KEY_LEFT):
             tab, offset = (tab + (-1 if key == curses.KEY_LEFT else 1)) % len(TABS), 0
@@ -457,6 +492,10 @@ def active_sessions():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--board"]:
+        from board import monitor
+        curses.wrapper(monitor, [str(Path(p).resolve()) for p in sys.argv[2:]] or [os.getcwd()])
+        sys.exit(0)
     if sys.argv[1:2] == ["--attach"]:
         curses.wrapper(dashboard, choose_pid(sorted(active_sessions()), sys.argv[2:]))
         sys.exit(0)

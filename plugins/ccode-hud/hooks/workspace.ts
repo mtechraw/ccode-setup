@@ -7,10 +7,14 @@ import type { Tier } from './route'
 export type WorkspaceState = {
   version: 1
   updatedAt: number
+  cwd?: string
+  loadedUntil?: number
+  context?: { tokens?: number | null; window: number }
+  limits?: { kind: string; percentUsed: number; resetsAt?: string | null }[]
   fiveHour: { percentUsed: number; resetsAt: string | null } | null
   route: { mode: 'auto' | 'forced'; reason: string }
   main: { model: string; isWorking: boolean } | null
-  agents: { id: string; model: string; label: string; isWorking: boolean; endedAt: number | null }[]
+  agents: { id: string; model: string; label: string; isWorking: boolean; endedAt: number | null; status: string; startedAt: number; activity: number; tokens?: number; effort?: string | number }[]
   /** By model id: input, output and cache writes. Cache reads are left out: they repeat the same chat on every step. */
   tokens: Record<string, number>
 }
@@ -45,6 +49,10 @@ const endedAt = new Map<string, number>()
 /** The full id each tier last answered with, to show in place of the alias. */
 const fullNames = new Map<Tier, string>()
 
+export function noteCache(until: number): void {
+  state = { ...state, loadedUntil: until / 1000 }
+}
+
 export function noteRoute(mode: 'auto' | 'forced', reason: string): void {
   state = { ...state, route: { mode, reason } }
 }
@@ -73,12 +81,20 @@ async function refresh($: EngineInterface): Promise<void> {
     if (ACTIVE.has(a.status)) endedAt.delete(a.id) // a message can wake one that had finished
     else if (!endedAt.has(a.id)) endedAt.set(a.id, now)
   }
+  const previous = new Map(state.agents.map(a => [a.id, a]))
   const agents = listed
-    .map(a => ({ id: a.id, model: a.model ?? 'unknown', label: a.description, isWorking: ACTIVE.has(a.status), endedAt: endedAt.get(a.id) ?? null }))
+    .map(a => {
+      const old = previous.get(a.id)
+      const activity = old && old.status === a.status && old.tokens === a.tokenCount ? old.activity : now
+      return { id: a.id, model: a.model ?? 'unknown', label: a.description, isWorking: ACTIVE.has(a.status),
+        endedAt: endedAt.get(a.id) ?? null, status: a.status, startedAt: a.startTime ?? old?.startedAt ?? now,
+        tokens: a.tokenCount, effort: a.effort, activity }
+    })
     .filter(a => a.endedAt === null || now - a.endedAt < KEEP_ENDED_MS)
   const limit = usage.rateLimits.find(r => r.kind === 'five_hour')
   state = {
-    ...state, updatedAt: now, agents,
+    ...state, updatedAt: now, agents, context: { tokens: usage.context.tokens, window: usage.context.window },
+    limits: usage.rateLimits.map(({ kind, percentUsed, resetsAt }) => ({ kind, percentUsed, resetsAt })),
     fiveHour: limit ? { percentUsed: limit.percentUsed, resetsAt: limit.resetsAt ?? null } : null,
   }
 }
@@ -111,5 +127,6 @@ export async function publish($: EngineInterface): Promise<void> {
 export async function startWorkspace($: EngineInterface): Promise<void> {
   const [home, runId] = await Promise.all([$.env.get('HOME'), $.env.get('CCODE_RUN_ID')])
   path = home && runId ? statePath(home, runId) : null
+  if (path) state = { ...EMPTY, cwd: await $.session.cwd() }
   await publish($)
 }

@@ -1,11 +1,11 @@
 {
   "name": "ccode-hud",
-  "version": "0.5.2",
-  "description": "The letscode claude workspace: picks Haiku, Sonnet or Opus for each question, runs helpers in parallel, and adds a /hud dashboard (metrics, files, commands, history)",
+  "version": "0.6.0",
+  "description": "Claude Code model routing, seven helper roles, configurable concurrency and live session data for the letscode task board and /hud",
   "author": {
     "name": "Mukesh Rawat"
   },
   "types": "./types/index.d.ts",
   "license": "MIT",
-  "homepage": "https://github.com/mtechraw/ccode-setup"
+  "homepage": "https://github.com/mtechraw/letscode-cli"
 }

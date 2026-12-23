@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import signal
+import select
 import sys
 import textwrap
 import time
@@ -186,7 +187,7 @@ def render(state, width, now, waited=0, height=None):
     rows = model_rows(state, now)
     is_working = any(row[2] for row in rows)
     status = ("● Working", GREEN) if is_working else ("● Ready", AMBER)
-    header = [line(width, ("◆ Claude", TITLE), right=[status])]
+    header = [line(width, ("◆ Claude  a activity", TITLE), right=[status])]
     reason = clean(as_dict(state.get("route")).get("reason", ""))
     reason = "you chose the model" if reason == "you chose it" else reason
     framed = width >= 24
@@ -256,7 +257,15 @@ def main(args):
                 shown = drawn
                 sys.stdout.write(f"{ESC}H" + "\r\n".join(f"{text}{ESC}K" for text in drawn[2]) + f"{ESC}J")
                 sys.stdout.flush()
-            time.sleep(1)
+            if tty_state is None:
+                time.sleep(1)
+            elif select.select([sys.stdin], [], [], 1)[0] and os.read(0, 1) == b"a":
+                import curses
+                from board import monitor
+                directory = (load(path) or {}).get("cwd") or os.getcwd()
+                curses.wrapper(monitor, [directory], lambda: load(path), lambda: is_running(pid))
+                sys.stdout.write(f"{ESC}?1049h{ESC}?25l{ESC}2J")
+                shown = None
         remove(path)
         remove(f"{path}.tmp")
     except KeyboardInterrupt:

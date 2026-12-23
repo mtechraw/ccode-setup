@@ -236,11 +236,13 @@ const spawn = ($: any, extra: object = {}) => $.agent.spawn({
 })
 const running = (n: number, status = 'running') => Array.from({ length: n }, (_, i) => ({ id: `${status}${i}`, status }))
 
-test('three helpers are registered, one for each model', async ($, on) => {
+test('seven helpers are registered across the three models', async ($, on) => {
   const e = engine($, on)
   await e.start()
-  expect(e.world.registered).toEqual([
+  expect(e.world.registered.map(({ name, model }) => ({ name, model }))).toEqual([
     { name: 'quick', model: 'haiku' }, { name: 'builder', model: 'sonnet' }, { name: 'expert', model: 'opus' },
+    { name: 'explorer', model: 'haiku' }, { name: 'sweep', model: 'haiku' },
+    { name: 'researcher', model: 'sonnet' }, { name: 'reviewer', model: 'sonnet' },
   ])
 })
 
@@ -366,4 +368,21 @@ test('a claude -p started from inside the chat is left alone', async ($, on) => 
   await e.start(false)
   expect(await e.ask('hi')).toBe(OPUS)
   expect([e.world.ratings, e.world.fileCalls, e.world.registered]).toEqual([[], [], []])
+})
+
+test('session and model limits apply to parallel launches', async ($, on) => {
+  const e = engine($, on, { env: { LETSCODE_MAX_AGENTS: '2', LETSCODE_MAX_OPUS: '1' } })
+  await e.start()
+  const launches = [spawn($, { model: OPUS }), spawn($, { model: OPUS })]
+  await e.world.clock.advance(10)
+  expect((await Promise.all(launches))[1].deny).toBe('opus helper limit reached')
+  e.world.agents = running(2)
+  expect((await spawn($)).deny).toMatch(/2 are already/)
+})
+
+test('optional worktree isolation applies only to builders and review has no edit tools', async ($, on) => {
+  const e = engine($, on, { env: { LETSCODE_ISOLATE_BUILDERS: '1' } })
+  await e.start()
+  expect(e.world.registered.filter(a => a.isolation === 'worktree').map(a => a.name)).toEqual(['builder'])
+  expect(e.world.registered.find(a => a.name === 'reviewer')?.tools).toEqual(['Read', 'Grep', 'Glob', 'WebFetch', 'WebSearch'])
 })

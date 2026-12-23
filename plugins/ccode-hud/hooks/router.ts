@@ -7,7 +7,7 @@ import {
   choose, decide, moveUp, OPUS_LOADED_MS, parseLabel, RATING_RULES, RATING_SCHEMA, ratingPrompt, tierOf, TIERS,
 } from './route'
 import type { Choice, Tier } from './route'
-import { noteMain, noteRoute, noteUsage, publish } from './workspace'
+import { noteCache, noteMain, noteRoute, noteUsage, publish } from './workspace'
 
 export const route = atom({ plugin: 'ccode-hud', key: 'route' } as const, { mode: 'auto', tier: null, reason: 'no question yet' })
 
@@ -55,6 +55,10 @@ let pin: Tier | 'other' | null = null
 let sessionModel = ''
 let previous: Tier | null = null
 let opusAnsweredAt: number | null = null
+function rememberOpus(at: number | null) {
+  opusAnsweredAt = at
+  noteCache(at === null ? 0 : at + OPUS_LOADED_MS)
+}
 let lastAnswer = ''
 let pending: Prompt[] = []
 const turns = new Map<string, Choice>()
@@ -86,7 +90,7 @@ function takePrompt(text: string): Prompt {
 
 function forget() {
   previous = null
-  opusAnsweredAt = null
+  rememberOpus(null)
   lastAnswer = ''
   pending = []
   isResumed = false
@@ -97,7 +101,7 @@ async function noteResumed($: EngineInterface): Promise<void> {
   forget()
   previous = 'opus'
   isResumed = true
-  opusAnsweredAt = await $.clock.now()
+  rememberOpus(await $.clock.now())
 }
 
 async function pick($: EngineInterface, text: string): Promise<Choice> {
@@ -180,7 +184,7 @@ export function connectRouter(on: On): void {
     const result = await next(e)
     // The summary replaced what Opus had loaded. A precompute replaces nothing yet.
     if (e.agentId === undefined && e.trigger !== 'precompute' && !('skip' in result)) {
-      opusAnsweredAt = null
+      rememberOpus(null)
       isResumed = false
     }
     return result
@@ -253,7 +257,7 @@ export function connectRouter(on: On): void {
         noteMain(result.usage.model, true)
         previous = tierOf(result.usage.model)
         isResumed = false
-        if (previous === 'opus') opusAnsweredAt = await $.clock.now()
+        if (previous === 'opus') rememberOpus(await $.clock.now())
       }
       await publish($)
     }

@@ -1,6 +1,7 @@
 """Per-window Codex routing. Only the small public rows below go to disk."""
 import asyncio
 import json
+import os
 import re
 import time
 import uuid
@@ -24,14 +25,21 @@ GO = set("yes|yes please|y|yep|yeah|ok|okay|sure|go|go on|go ahead|continue|carr
          "yes do it|ok do it|please do|approve|approved|i approve|yes i approve|approve implementation|"
          "looks good|sounds good|next".split("|"))
 HELPERS = {
+    "explorer": (LUNA, "Trace how a feature works. Cite files and lines, without edits."),
+    "sweep": (LUNA, "Enumerate all matches or failures and group them by cause. Do not edit."),
+    "researcher": (SOL, "Investigate the question using permitted sources. Cite evidence and flag uncertainty."),
+    "reviewer": (SOL, "Independently inspect the assigned diff against its acceptance criteria. Report defects with locations and missing tests. Do not edit."),
     "quick": (LUNA, "Look up facts, inspect files or run existing checks. Make no changes."),
-    "builder": (SOL, "Implement a contained change or test within the assigned files and verify it."),
+    "builder": (SOL, "Implement a contained change or test within the assigned files and verify it. If given a letscode team task, work only in its designated worktree, report progress with letscode team note, and request independent review."),
     "expert": (ASTRA, "Investigate a difficult bug or design and report evidence and tradeoffs."),
 }
 
 
 def helper_args(folder, available=None, default=None):
-    args = ["-c", "agents.max_concurrent_threads_per_session=3"]
+    limit = os.getenv("LETSCODE_MAX_AGENTS", "3")
+    if not re.fullmatch(r"[1-9]|1[0-2]", limit):
+        limit = "3"
+    args = ["-c", f"agents.max_concurrent_threads_per_session={limit}"]
     for role, (model, task) in HELPERS.items():
         path = folder / (role + ".toml")
         if available is not None and model not in available:
@@ -39,7 +47,7 @@ def helper_args(folder, available=None, default=None):
         config = "developer_instructions = " + json.dumps(task) + "\n"
         if model:
             config += "model = " + json.dumps(model) + "\n"
-        if role == "quick":
+        if role in {"quick", "explorer", "reviewer", "researcher", "sweep"}:
             config += 'sandbox_mode = "read-only"\n'
         path.write_text(config)
         args.extend(["-c", f"agents.{role}.config_file={json.dumps(str(path))}",
@@ -65,6 +73,7 @@ class Chat:
     answer: str = ""
     loaded: float = 0
     context: int = 0
+    window: int = 0
     total: int = 0
     rollout: str = ""
     tokens: Counter = field(default_factory=Counter)
@@ -79,9 +88,21 @@ class Chat:
     role: str = "main"
     parent: str = ""
 
+    started: float = field(default_factory=time.time)
+    activity: float = field(default_factory=time.time)
+    outcome: str = ""
+
     def row(self):
-        return dict(model=self.model, role=self.role, reason=self.reason,
-                    working=self.working, tokens=self.tokens[self.model])
+        row = dict(model=self.model, role=self.role, reason=self.reason,
+                   working=self.working, tokens=self.tokens[self.model])
+        if self.role == "sub":
+            row.update(startedAt=self.started * 1000, activity=self.activity * 1000,
+                       endedAt=None if self.working else self.activity * 1000,
+                       label=self.reason, isWorking=self.working, effort=self.effort,
+                       status="running" if self.working else self.outcome or "idle")
+        elif self.loaded > time.monotonic():
+            row["loadedUntil"] = time.time() + self.loaded - time.monotonic()
+        return row
 
 
 def swap(value, ids):
@@ -111,6 +132,7 @@ class Router:
         self.internal = set()
         self.efforts = {}
         self.pinned = False
+        self.limits = {}
 
     def send(self, msg):
         self.write(swap(msg, self.real) if self.real else msg)
@@ -120,9 +142,17 @@ class Router:
         if not main:
             return
         rows = [main.row()]
+        if main.window:
+            rows[0]["context"] = dict(tokens=main.context, window=main.window)
+        if self.limits:
+            rows[0]["limits"] = self.limits
         if main.rollout:
             rows[0]["rollout"] = main.rollout
-        rows.extend(c.row() for c in self.chats.values() if c.parent == self.main)
+        for child in self.chats.values():
+            if child.parent == self.main:
+                row = child.row()
+                row["label"] = f"#{len(rows)} · {child.reason}"
+                rows.append(row)
         for model in MODELS:
             used = main.tokens[model]
             if model != main.model and (used or not any(row["model"] == model for row in rows)):
@@ -246,10 +276,20 @@ class Router:
         self.send(msg)
         self.publish()
 
+    def read_limits(self, data):
+        # Updates are sparse. Keep only the numeric windows, never account details.
+        for key in ("primary", "secondary"):
+            window = data.get(key) or {}
+            if isinstance(window.get("usedPercent"), (float, int)):
+                self.limits[key] = dict(used_percent=window["usedPercent"],
+                                        window_minutes=window.get("windowDurationMins"),
+                                        resets_at=window.get("resetsAt"))
+        self.publish()
+
     def client(self, msg):
         method, p = msg.get("method"), msg.get("params") or {}
         c = self.chats.get(p.get("threadId"))
-        if method in ("thread/start", "thread/resume", "thread/fork", "model/list", "config/read"):
+        if method in ("thread/start", "thread/resume", "thread/fork", "model/list", "config/read", "account/rateLimits/read"):
             if not p.get("ephemeral"):
                 self.pending[msg["id"]] = (method, None)
         if c and c.role == "main":
@@ -345,6 +385,8 @@ class Router:
                         self.models.add(model["id"])
                         options = [e["reasoningEffort"] for e in model.get("supportedReasoningEfforts", [])]
                         self.efforts[model["id"]] = (options, model.get("defaultReasoningEffort"))
+            elif method == "account/rateLimits/read":
+                self.read_limits(result.get("rateLimits") or {})
             elif method == "config/read":
                 self.configured = result.get("config", {}).get("model") or self.configured
             elif method:
@@ -363,6 +405,8 @@ class Router:
             key = str(uuid.uuid4())
             self.pending[key] = ("thread/read", tid)
             self.send(dict(id=key, method="thread/read", params=dict(threadId=tid, includeTurns=False)))
+        if working != c.working:
+            c.activity = time.time()
         c.working = working
         self.publish()
 
@@ -378,6 +422,8 @@ class Router:
         if self.shown:
             msg = swap(msg, self.shown)
             p = msg.get("params") or {}
+        if m == "account/rateLimits/updated":
+            self.read_limits(p.get("rateLimits") or {})
         if m == "thread/started":
             t = p["thread"]
             source = t.get("source")
@@ -396,6 +442,8 @@ class Router:
             self.show(msg)
 
     def event(self, c, m, p):
+        if c.role == "sub":
+            c.activity = time.time()
         turn = p.get("turn") or {}
         if m == "turn/started":
             c.turn = turn["id"]
@@ -405,6 +453,7 @@ class Router:
             if c.turn and turn.get("id") != c.turn:
                 return
             c.working = False
+            c.outcome = turn["status"]
             if turn["status"] == "completed":
                 c.previous = c.model
                 if c.model == ASTRA:
@@ -419,6 +468,7 @@ class Router:
         elif m == "thread/tokenUsage/updated":
             usage = p["tokenUsage"]
             c.context = usage["last"]["totalTokens"]
+            c.window = usage.get("modelContextWindow") or 0
             total = usage["total"]["totalTokens"]
             if c.working or c.turn:
                 c.tokens[c.model] += max(0, total - c.total)
@@ -440,10 +490,19 @@ class Router:
             if kind == "subAgentActivity":
                 self.child(c.tid, item["agentThreadId"], item.get("model"), None,
                            item["kind"] in ("started", "interacted"))
+                child = self.chats[item["agentThreadId"]]
+                child.effort = item.get("reasoningEffort") or child.effort
+                if not child.working and child.outcome != "failed":
+                    child.outcome = item["kind"]
+                self.publish()
             if kind == "collabAgentToolCall":
                 for tid in item["receiverThreadIds"]:
                     status = item.get("agentsStates", {}).get(tid, {}).get("status")
                     self.child(c.tid, tid, item.get("model"), None, status in (None, "pendingInit", "running"))
+                    child = self.chats[tid]
+                    child.outcome = status or child.outcome
+                    child.effort = item.get("reasoningEffort") or child.effort
+                self.publish()
             return
         else:
             return

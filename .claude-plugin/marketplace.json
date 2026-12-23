@@ -11,7 +11,7 @@
     {
       "name": "ccode-hud",
       "source": "./plugins/ccode-hud",
-      "description": "The letscode claude workspace: picks Haiku, Sonnet or Opus for each question, runs helpers in parallel, and adds a /hud dashboard"
+      "description": "Claude Code model routing, seven helper roles, configurable concurrency and live session data for the letscode task board and /hud"
     }
   ]
 }

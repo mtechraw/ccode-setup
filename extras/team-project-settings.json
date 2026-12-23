@@ -1,7 +1,7 @@
 {
   "extraKnownMarketplaces": {
     "ccode-setup": {
-      "source": { "source": "github", "repo": "mtechraw/ccode-setup" }
+      "source": { "source": "github", "repo": "mtechraw/letscode-cli" }
     },
     "addy-agent-skills": {
       "source": { "source": "github", "repo": "addyosmani/agent-skills" }

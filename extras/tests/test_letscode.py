@@ -26,9 +26,10 @@ class Letscode(unittest.TestCase):
                 f.write(f'#!/bin/sh\nprintf "{name} hud=$CCODE_HUD"; printf " [%s]" "$@"; echo\n')
             os.chmod(path, 0o755)
 
-    def run_it(self, *args, piped=False, command=None):
+    def run_it(self, *args, piped=False, command=None, **overrides):
         """The last line that claude or codex printed."""
         env = {"PATH": f"{self.dir}:/usr/bin:/bin", "HOME": self.dir, "TERM": "xterm", "CCODE_NO_BOOT": "1", "CCODE_NO_PANES": "1"}
+        env.update(overrides)
         command = [command or os.path.join(self.dir, "letscode"), *args]
         if piped:
             return subprocess.run(command, env=env, input="", capture_output=True, text=True, timeout=10).stdout.strip()
@@ -92,6 +93,39 @@ class Letscode(unittest.TestCase):
         # The same question after the new window has opened.
         payload = base64.b64encode(b"\0".join([self.dir.encode(), b"1", b"claude", b""])).decode()
         self.assertEqual(self.run_it("--ccode-window", "ccode-1-2", payload), "codex hud= [claude]")
+
+    def test_codex_windows_terminal_shell_and_dashboard(self):
+        for name, script in (
+            ("cmd.exe", 'printf "%s\\n" "$@" > "$HOME/wt-args"'),
+            ("letscode-hud", "exit 0"),
+        ):
+            path = os.path.join(self.dir, name)
+            with open(path, "w") as f:
+                f.write(f"#!/bin/sh\n{script}\n")
+            os.chmod(path, 0o755)
+
+        payload = base64.b64encode(f"{self.dir}\0{1}\0router-off\0".encode()).decode()
+        log = os.path.join(self.dir, "wt-args")
+        for no_panes, no_hud in (("0", "0"), ("0", "1"), ("1", "0")):
+            with self.subTest(no_panes=no_panes, no_hud=no_hud):
+                self.run_it("--ccode-window", "ccode-1-2", payload,
+                            WSL_DISTRO_NAME="Debian", CCODE_NO_PANES=no_panes, CCODE_NO_HUD=no_hud)
+                if no_panes == "1":
+                    self.assertFalse(os.path.exists(log))
+                    continue
+                with open(log) as f:
+                    args = f.read().splitlines()
+                os.unlink(log)
+                self.assertEqual(args[3:8], ["-w", "ccode-1-2", "split-pane", "-V", "--size"])
+                terminal = args.index("--ccode-terminal")
+                self.assertEqual(args[terminal - 1], os.path.join(self.dir, "ccode"))
+                self.assertEqual(base64.b64decode(args[terminal + 1]), os.fsencode(self.dir) + b"\0")
+                self.assertEqual(args[-2:], ["move-focus", "left"])
+                if no_hud == "0":
+                    self.assertEqual(args[terminal + 2:terminal + 6], [";", "split-pane", "-H", "--size"])
+                    self.assertEqual(args[-5], os.path.join(self.dir, "letscode-hud"))
+                else:
+                    self.assertEqual(args[terminal + 2:], [";", "move-focus", "left"])
 
 
 if __name__ == "__main__":

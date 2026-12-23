@@ -28,7 +28,9 @@ Luna rates a new request at low effort in an ephemeral thread with tools disable
 
 Ask Codex to use `quick`, `builder` and `expert` in parallel for independent tasks. The launcher creates temporary [agent configuration files](https://developers.openai.com/codex/config-reference/) and sets `agents.max_concurrent_threads_per_session` to three for this app server. It leaves your personal agent files alone. Codex decides when to delegate.
 
-Windows Terminal on WSL opens the sidebar automatically. Set `CCODE_NO_HUD=1` in your WSL profile to skip it. On Linux and macOS, run `letscode codex models` in another terminal. If several sessions are open, use `letscode codex models PID` with a listed process ID. Press **1–6** for Models, Overview, Metrics, Files, Commands and History. Use the arrow keys or Page Up/Down to scroll and **q** to close the dashboard.
+On WSL, Windows Terminal opens the chat on the left and a shell above the model dashboard on the right. The shell starts in the chat's working directory. Set `CCODE_NO_HUD=1` in your WSL profile to hide the dashboard, or run `CCODE_NO_PANES=1 letscode codex` to keep the chat in your current terminal.
+
+On Linux and macOS, run `letscode codex models` in another terminal. If several sessions are open, use `letscode codex models PID` with a listed process ID. Press **1–6** for Models, Overview, Metrics, Files, Commands and History. Use the arrow keys or Page Up/Down to scroll and **q** to close the dashboard.
 
 Models shows each main or helper model, working or idle status, reported tokens and the reason for the choice. Token counts are per session and include cached input. They exclude the separate rating calls and are not a billing estimate. Other tabs read the normal Codex session log when available.
 

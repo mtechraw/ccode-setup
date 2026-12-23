@@ -48,31 +48,41 @@ case "${1:-}" in
     exec codex "$@" ;;
 esac
 
-# Windows Terminal owns both panes. Pass only simple identifiers through cmd.exe.
+# Windows Terminal owns the panes. Pass only simple identifiers through cmd.exe.
 sidebar_args=()
 hud="$bin_dir/letscode-hud"
-if [[ -n ${WSL_DISTRO_NAME:-} && -z ${SSH_CONNECTION:-} ]] && command -v cmd.exe >/dev/null; then
+windows_terminal() { (cd /mnt/c 2>/dev/null || cd /; cmd.exe /d /c wt.exe "$@"); }
+if [[ ${CCODE_NO_PANES:-0} != 1 && -n ${WSL_DISTRO_NAME:-} && -z ${SSH_CONNECTION:-} ]] && command -v cmd.exe >/dev/null; then
   user=$(id -un)
   if [[ $bin_dir =~ ^/[a-zA-Z0-9_./\ -]+$ && $user =~ ^[a-zA-Z0-9_.-]+$ && $WSL_DISTRO_NAME =~ ^[a-zA-Z0-9_.\ -]+$ ]]; then
+    in_wsl=(wsl.exe -d "$WSL_DISTRO_NAME" -u "$user" --exec)
+    side_profile='{ec148e17-6952-41a3-832b-d903355a0a9c}'
     if [[ ${CCODE_WT_PROFILE:-0} != 1 ]]; then
-      window="ccode-$$-$RANDOM"
+      new_window="ccode-$$-$RANDOM"
       # cmd.exe and wt both parse command-line punctuation. Transfer the exact
       # arguments as data, including empty strings, quotes, and semicolons.
       router=router-on
       if [[ ${LETSCODE_NO_ROUTER:-0} == 1 ]]; then router=router-off; fi
       payload=$(printf '%s\0' "$PWD" "${CCODE_NO_BOOT:-}" "$router" "$@" | base64 -w0)
-      if (( ${#payload} < 7000 )) && (cd /mnt/c && cmd.exe /d /c wt.exe -w "$window" new-tab -p Codex \
-        wsl.exe -d "$WSL_DISTRO_NAME" -u "$user" --exec /bin/bash -li "$bin_dir/letscode" --ccode-window "$window" "$payload"); then
+      if (( ${#payload} < 7000 )) && windows_terminal -w "$new_window" --maximized new-tab -p Codex \
+        "${in_wsl[@]}" /bin/bash -li "$bin_dir/letscode" --ccode-window "$new_window" "$payload"; then
         exit 0
       fi
       echo "Could not open the Codex window. Continuing in this terminal." >&2
     fi
-    if [[ ${CCODE_NO_HUD:-0} != 1 && -x $hud && ( ${CCODE_WT_PROFILE:-0} == 1 || -n ${WT_SESSION:-} ) ]]; then
-      if (cd /mnt/c && cmd.exe /d /c wt.exe -w "${window:-0}" split-pane -V --size 0.32 -p '{ec148e17-6952-41a3-832b-d903355a0a9c}' \
-        wsl.exe -d "$WSL_DISTRO_NAME" -u "$user" --exec "$hud" "$$" ';' move-focus left); then
-        if [[ $(codex --help) == *--no-daemon* ]]; then sidebar_args+=(--no-daemon); fi
+    if [[ ${CCODE_WT_PROFILE:-0} == 1 || -n ${WT_SESSION:-} ]]; then
+      shell_dir=$(printf '%s\0' "$PWD" | base64 -w0)
+      panes=(split-pane -V --size 0.3 -p "$side_profile"
+        "${in_wsl[@]}" /bin/bash -li "$bin_dir/ccode" --ccode-terminal "$shell_dir")
+      open_hud=false
+      if [[ ${CCODE_NO_HUD:-0} != 1 && -x $hud ]]; then
+        open_hud=true
+        panes+=(';' split-pane -H --size 0.5 -p "$side_profile" "${in_wsl[@]}" "$hud" "$$")
+      fi
+      if windows_terminal -w "${window:-0}" "${panes[@]}" ';' move-focus left; then
+        if $open_hud && [[ $(codex --help) == *--no-daemon* ]]; then sidebar_args+=(--no-daemon); fi
       else
-        echo "Windows Terminal could not open the Codex sidebar." >&2
+        echo "Windows Terminal could not open the Codex side panes." >&2
       fi
     fi
   else

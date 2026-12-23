@@ -6,7 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 EXTRAS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(EXTRAS))
@@ -90,7 +90,7 @@ class Socket(unittest.IsolatedAsyncioTestCase):
             for name in ("letscode-cli-boot", "codex"):
                 cmd = Path(folder) / name
                 cmd.write_text("#!/bin/sh\n" + ('echo "plain $*"' if name == "codex" else "exit 0"))
-                cmd.chmod(0o755)
+                cmd.chmod(0o700)
             master, slave = pty.openpty()
             self.addCleanup(os.close, master)
             self.addCleanup(os.close, slave)
@@ -112,7 +112,7 @@ case "$1" in
   *) echo "plain $*" ;;
 esac
 """)
-            stub.chmod(0o755)
+            stub.chmod(0o700)
             master, slave = pty.openpty()
             self.addCleanup(os.close, master)
             self.addCleanup(os.close, slave)
@@ -137,7 +137,7 @@ case "$1" in
   --remote) {remote.format(python=sys.executable, folder=folder)} ;;
 esac
 """)
-            stub.chmod(0o755)
+            stub.chmod(0o700)
             master, slave = pty.openpty()
             self.addCleanup(os.close, master)
             self.addCleanup(os.close, slave)
@@ -185,6 +185,16 @@ esac
         text = " ".join(line for line, style in rows)
         for word in ("custom", "sub", "working", "3,456", "quick helper"):
             self.assertIn(word, text)
+
+    def test_dashboard_discovers_private_session_in_custom_temp_directory(self):
+        hud = runpy.run_path(str(EXTRAS / "letscode-hud"))
+        with tempfile.TemporaryDirectory() as root, patch("tempfile.gettempdir", return_value=root):
+            pid = os.getpid()
+            folder = Path(root) / f"letscode-{os.getuid()}-{pid}"
+            folder.mkdir(mode=0o700)
+            (folder / "models.json").write_text('[{"role":"main"}]')
+            self.assertEqual(list(hud["active_sessions"]()), [pid])
+            self.assertEqual(hud["read_models"](pid), [{"role": "main"}])
 
 
 if __name__ == "__main__":

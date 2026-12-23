@@ -526,7 +526,7 @@ plugins/engineering-mentor/  mentor skill, rules and gate hook
 install.sh                   the installer
 ```
 
-The [security workflow](.github/workflows/security.yml) runs on pushes, pull requests, merge queues, manual requests and Monday mornings UTC. It runs the Python and HUD tests offline in a disposable container. Separate jobs run ShellCheck (errors), Bandit (medium and high), local Semgrep rules, Gitleaks across fetched history, OSV-Scanner on dependency manifests and CodeQL for Python and JavaScript/TypeScript. CodeQL results stay on the runner. A finding fails the job and the log lists its rule and path.
+The [security workflow](.github/workflows/security.yml) runs on pushes, pull requests, merge queues, manual requests and Monday mornings UTC. It runs the Python and HUD tests offline in a disposable container. Separate jobs run ShellCheck (errors), Bandit (medium and high), local Semgrep rules via OpenGrep, Gitleaks across fetched history, OSV-Scanner on dependency manifests and CodeQL for Python and JavaScript/TypeScript. CodeQL results stay on the runner. A finding fails the job and the log lists its rule and path.
 
 To enforce the checks, require **Security gate** in the default branch ruleset after the first successful workflow run. Require a pull request with an independent approval and dismiss stale approvals after new commits. Review changes to the workflow, scanner rules and test fixtures alongside application changes. The workflow itself cannot enforce these repository settings.
 

@@ -61,8 +61,12 @@ jobs:
           echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
       - name: Bandit
         run: bandit -ll -r extras plugins assets docs extras/letscode-cli-boot extras/letscode-cli-models extras/letscode-hud
-      - name: Semgrep
-        run: semgrep scan --metrics=off --disable-version-check --strict --error --config .github/security/semgrep.yml extras plugins assets docs
+      - name: Run Semgrep rules with OpenGrep
+        run: |
+          curl -fsSL https://github.com/opengrep/opengrep/releases/download/v2.2.0/opengrep_linux_x86 -o "$RUNNER_TEMP/opengrep"
+          echo "c5c4eaa125fb86348107e90faedee4fb8dfcd69b02eede3d035a7dd798e73a74  $RUNNER_TEMP/opengrep" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/opengrep"
+          "$RUNNER_TEMP/opengrep" scan --strict --error --config .github/security/semgrep.yml extras plugins assets docs
 
   supply-chain:
     runs-on: ubuntu-24.04

@@ -9,6 +9,7 @@ import shutil
 import signal
 import struct
 import sys
+import tempfile
 import termios
 from pathlib import Path
 
@@ -318,7 +319,7 @@ async def supervise(args, recovery):
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGHUP):
         loop.add_signal_handler(sig, task.cancel)
-    folder = Path(f"/tmp/letscode-{os.getuid()}-{os.getpid()}")
+    folder = Path(tempfile.gettempdir()) / f"letscode-{os.getuid()}-{os.getpid()}"
     folder.mkdir(mode=0o700)
     try:
         return await launch(folder, args, recovery)

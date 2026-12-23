@@ -60,7 +60,7 @@ class Team(unittest.TestCase):
         for client in ("codex", "claude"):
             stub = self.home / client
             stub.write_text("#!/bin/sh\npwd\n")
-            stub.chmod(0o755)
+            stub.chmod(0o700)
             with patch.dict(os.environ, PATH=f"{self.home}:{os.environ['PATH']}"):
                 self.assertEqual(self.team("open", "parser", client).strip(), str(tree))
 

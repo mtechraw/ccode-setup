@@ -44,8 +44,8 @@ def plain(lines):
     return [re.sub(r"\x1b\[[0-9;]*m", "", line) for line in lines]
 
 
-def draw(state, width=50, now=NOW):
-    return plain(models.render(state, width, now))
+def draw(state, width=50, now=NOW, height=None):
+    return plain(models.render(state, width, now, height=height))
 
 
 def changed(**fields):
@@ -60,43 +60,70 @@ class Render(unittest.TestCase):
 
     def test_shows_limit_roles_and_tokens(self):
         lines = draw(STATE)
-        self.assertIn("34% used", self.line(lines, "5h limit:"))
-        self.line(lines, "resets 14:30")
-        opus = self.line(lines, "Opus 5.6")
-        self.assertIn("main ●", opus)
-        self.assertIn("working", self.line(lines, "42k"))
-        self.assertIn("sub", self.line(lines, "Sonnet 5.6"))
-        self.line(lines, "12k")
+        self.assertIn("resets 14:30", self.line(lines, "5-HOUR LIMIT"))
+        self.assertRegex(self.line(lines, "34% used"), "━+─+")
+        self.assertRegex(self.line(lines, "● Opus 5.6"), r"main +working +42k")
+        self.assertRegex(self.line(lines, "● Sonnet 5.6"), r"helper +working +12k")
         self.line(lines, "writing tests")
-        self.assertIn("idle ○", self.line(lines, "Haiku 5.5"))
-        self.line(lines, "complex")
+        self.assertRegex(self.line(lines, "○ Haiku 5.5"), r"idle +300")
+        self.assertIn("54k tokens", self.line(lines, "MODELS"))
+        self.line(lines, "WHY THIS MODEL")
+        self.line(lines, "Complex")
+        self.assertIn("● Working", lines[0])
+
+    def test_cards_have_straight_edges(self):
+        agents = [{"id": "a", "model": "claude-sonnet-5-6", "label": label, "isWorking": True, "endedAt": None}
+                  for label in ("修正登录错误 " * 9, "🚀 ship it", "cafe\u0301")]
+        for width in (24, 33, 50, 90):
+            lines = draw(changed(agents=agents), width)
+            for line in lines[1:]:
+                self.assertEqual(models.cells(line), width, line)
+                self.assertIn(line[0] + line[-1], ("╭╮", "│", "││", "╰╯"))
+
+    def test_short_panes_keep_the_models(self):
+        for height in range(6, 16):
+            lines = draw(STATE, 40, height=height)
+            self.assertLessEqual(len(lines), height)
+            for name in ("Opus", "Sonnet", "Haiku"):
+                self.line(lines, name)
+            self.line(lines, "34%")
+        self.line(draw(STATE, 40, height=13), "WHY THIS MODEL")
+        self.assertNotIn("│", "".join(draw(STATE, 40, height=6)))
+
+    def test_narrow_panes_keep_the_roles(self):
+        for width in (28, 34, 40):
+            lines = draw(STATE, width)
+            self.assertIn(" main ", self.line(lines, "Opus 5.6"))
+            self.assertIn(" helper ", self.line(lines, "Sonnet 5.6"))
+            self.line(lines, "42k")
 
     def test_reset_time_in_utc_as_claude_code_writes_it(self):
         lines = draw(changed(fiveHour={"percentUsed": 34, "resetsAt": "2026-12-23T11:50:00.000Z"}))
-        self.assertRegex(self.line(lines, "5h limit:"), r"resets \d\d:\d\d")
+        self.assertRegex(self.line(lines, "5-HOUR LIMIT"), r"resets \d\d:\d\d")
 
     def test_unknown_limit(self):
-        self.assertIn("5h limit: –", self.line(draw(changed(fiveHour=None)), "5h limit"))
+        lines = draw(changed(fiveHour=None))
+        self.assertIn("not reported yet", lines[lines.index(self.line(lines, "5-HOUR LIMIT")) + 1])
 
     def test_idle_main(self):
         lines = draw(changed(main={"model": "claude-opus-5-6", "isWorking": False}, agents=[]))
-        self.assertIn("main ○", self.line(lines, "Opus 5.6"))
-        self.assertFalse([line for line in lines if "working" in line])
+        self.assertRegex(self.line(lines, "○ Opus 5.6"), "main +ready")
+        self.assertFalse([line for line in lines if "working" in line.lower()])
 
     def test_unused_models_are_listed_without_a_version(self):
         lines = draw(changed(main=None, agents=[], tokens={}))
         for name in ("Opus", "Sonnet", "Haiku"):
-            self.assertIn("idle ○", self.line(lines, name))
+            self.assertIn("idle", self.line(lines, "○ " + name))
 
     def test_alias_and_full_name_share_a_row(self):
         lines = draw(changed(main={"model": "sonnet", "isWorking": True}, agents=[], tokens={}))
         self.assertEqual(len([line for line in lines if "Sonnet" in line]), 1)
-        self.assertIn("main ●", self.line(lines, "Sonnet"))
+        self.assertIn("main", self.line(lines, "● Sonnet"))
 
     def test_main_and_sub_on_the_same_model(self):
         agents = [{"id": "a", "model": "claude-opus-5-6", "label": "hard part", "isWorking": True, "endedAt": None}]
         lines = [line for line in draw(changed(agents=agents)) if "Opus" in line]
-        self.assertEqual(["main" in lines[0], "sub" in lines[1]], [True, True])
+        self.assertEqual(["main" in lines[0], "helper" in lines[1]], [True, True])
 
     def test_finished_subagent_leaves_after_5_seconds(self):
         def agent(ago):
@@ -118,14 +145,14 @@ class Render(unittest.TestCase):
             self.assertLessEqual(max(map(len, lines)), width)
 
     def test_forced_model_that_is_unavailable_is_shown(self):
-        self.line(draw(changed(route={"mode": "forced", "reason": "haiku unavailable"})), "haiku unavailable")
-        self.line(draw(changed(route={"mode": "forced", "reason": "you chose it"})), "you chose the model")
+        self.line(draw(changed(route={"mode": "forced", "reason": "haiku unavailable"})), "Haiku unavailable")
+        self.line(draw(changed(route={"mode": "forced", "reason": "you chose it"})), "You chose the model")
 
     def test_fits_the_width(self):
         agents = [{"id": "a", "model": "claude-sonnet-5-6", "label": "a very long task name " * 9, "isWorking": True, "endedAt": None}]
         for width in (12, 30, 80):
             for state in (None, changed(agents=agents, route={"mode": "forced", "reason": "x" * 200})):
-                self.assertLessEqual(max(map(len, draw(state, width))), width)
+                self.assertLessEqual(max(map(models.cells, draw(state, width))), width)
 
     def test_control_characters_are_removed(self):
         agents = [{"id": "a", "model": "claude-sonnet-5-6", "label": "bad\x1b]0;title\x07\x1b[2J\r\nname\x9b", "isWorking": True, "endedAt": None}]

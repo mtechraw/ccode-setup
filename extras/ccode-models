@@ -13,6 +13,7 @@ import signal
 import sys
 import textwrap
 import time
+import unicodedata
 from datetime import datetime
 
 FOLDER = os.path.expanduser("~/.local/state/ccode")
@@ -23,7 +24,11 @@ WAIT_S = 20  # the boot screen and Claude's own start come first
 OLD_FILE_S = 7 * 86_400
 
 ESC = "\x1b["
-WHITE, GREY, GREEN, AMBER = "38;2;255;255;255", "38;2;150;150;160", "38;2;13;188;121", "38;2;229;169;62"
+# The palette of the Codex sidebar (letscode-hud), so both tools look alike.
+WHITE, GREY = "38;2;255;255;255", "38;2;160;160;170"
+BORDER, TITLE = "38;2;95;135;255", "1;38;2;95;255;255"
+GREEN, AMBER = "1;38;2;135;255;135", "1;38;2;255;215;135"
+BOLD = "1;" + WHITE
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
 
 
@@ -63,45 +68,73 @@ def as_dict(value):
     return value if isinstance(value, dict) else {}
 
 
-def line(width, *parts):
-    """Joins (text, colour) parts and cuts them to the width."""
-    out, room = [], width
-    for text, color in parts:
-        if len(text) > room:
-            text = text[: max(0, room - 1)] + "…" if room > 0 else ""
-        room -= len(text)
-        out.append(f"{ESC}{color}m{text}")
-        if room <= 0:
+def cells(text):
+    """Columns the text takes on screen: 2 for emoji and Chinese, Japanese or Korean, 0 for combining marks."""
+    return sum(0 if unicodedata.category(c) in ("Mn", "Me", "Cf") else 2 if unicodedata.east_asian_width(c) in "WF" else 1
+               for c in text)
+
+
+def shorten(text, room):
+    if cells(text) <= room:
+        return text
+    out = ""
+    for c in text:
+        if cells(out + c) > room - 1:
             break
+        out += c
+    return out + "…" if room > 0 else ""
+
+
+def line(width, *parts, right=()):
+    """Joins (text, colour) parts and cuts them to the width. `right` parts are aligned to the right edge."""
+    room = width - sum(cells(text) for text, _ in right) - (1 if right else 0)
+    if room < 1:
+        room, right = width, ()
+    out = []
+    for text, color in parts:
+        text = shorten(text, room)
+        room -= cells(text)
+        out.append(f"{ESC}0;{color}m{text}")
+    if right:
+        out.append(" " * (room + 1))
+        out.extend(f"{ESC}0;{color}m{text}" for text, color in right)
     return "".join(out) + f"{ESC}0m"
 
 
-def limit_line(state, width):
+def card(width, title, aside, body, framed=True):
+    """A framed section. `body` is a list of (left parts, right parts)."""
+    if not framed:
+        return [line(width, *left, right=right) for left, right in body]
+    inner = width - 4
+    aside = f" {aside} " if aside and cells(aside) + cells(title) + 8 <= width else ""
+    rule = "─" * (width - 6 - cells(title) - cells(aside))
+    lines = [line(width, ("╭─", BORDER), (f" {title} ", TITLE), (rule, BORDER), (aside, WHITE), ("─╮", BORDER))]
+    for left, right in body:
+        lines.append(line(width, ("│ ", BORDER)) + line(inner, *left, right=right or (("", WHITE),)) + line(2, (" │", BORDER)))
+    return lines + [line(width, ("╰" + "─" * (width - 2) + "╯", BORDER))]
+
+
+def limit_card(state, width, framed):
     limit = as_dict(state.get("fiveHour"))
     used = limit.get("percentUsed")
     if not isinstance(used, (int, float)):
-        return line(width, ("5h limit: –", WHITE))
-    parts = [(f"5h limit: {used:g}% used", GREEN if used < 50 else AMBER)]
+        return card(width, "5-HOUR LIMIT", "", [([("not reported yet", GREY)], ())], framed)
     try:
         reset = datetime.fromisoformat(limit["resetsAt"].replace("Z", "+00:00")).astimezone()
-        parts.append((f"  resets {reset:%H:%M}", GREY))
+        aside = f"resets {reset:%H:%M}"
     except (AttributeError, KeyError, TypeError, ValueError):
-        pass
-    return line(width, *parts)
+        aside = ""
+    label = f"{used:g}% used"
+    color = GREEN if used < 50 else AMBER
+    size = max(0, (width - 4 if framed else width) - len(label) - 2)
+    filled = round(size * min(100, max(0, used)) / 100)
+    return card(width, "5-HOUR LIMIT", aside, [([("━" * filled, color), ("─" * (size - filled), BORDER)], [(label, color)])], framed)
 
 
-def render(state, width, now, waited=0):
-    """The list as terminal lines, none wider than `width`. `now` and `waited` are in seconds."""
-    if state is None:
-        if waited < WAIT_S:
-            return [line(width, ("waiting for Claude…", GREY))]
-        help_text = (("No data from the ccode-hud plugin. If the chat has started, update the plugin:", AMBER),
-                     ("claude plugin update ccode-hud@ccode-setup", WHITE), ("Then close this window and run letscode claude again.", AMBER))
-        return [line(width, (part, color)) for text, color in help_text for part in textwrap.wrap(text, width, break_on_hyphens=False)]
-
-    tokens = {m: n for m, n in as_dict(state.get("tokens")).items() if isinstance(n, int)}
+def model_rows(state, now):
+    """(model, role, is working, what it is doing), with the models that have nothing to do last."""
     main = as_dict(state.get("main"))
-    rows = []  # (model, role, is working, what it is doing)
+    rows = []
     if isinstance(main.get("model"), str):
         rows.append((main["model"], "main", main.get("isWorking") is True, ""))
     agents = state.get("agents")
@@ -112,34 +145,59 @@ def render(state, width, now, waited=0):
         ended = agent.get("endedAt")
         if isinstance(ended, (int, float)) and now - ended / 1000 > SHOW_ENDED_S:
             continue
-        rows.append((agent["model"], "sub", agent.get("isWorking") is True, clean(agent.get("label", ""))))
+        rows.append((agent["model"], "helper", agent.get("isWorking") is True, clean(agent.get("label", ""))))
+    return rows
 
-    # Models with nothing to do come last, by the name they last answered with.
+
+def models_card(rows, tokens, width, show_tasks, framed):
+    # Idle models go by the name they last answered with.
     active = {tier_of(model) for model, *_ in rows}
-    for tier in TIERS:
-        if tier not in active:
-            rows.append((next((m for m in tokens if tier_of(m) == tier), tier), "idle", False, ""))
-
-    route = as_dict(state.get("route"))
-    reason = clean(route.get("reason", ""))
-    how = "you chose the model" if reason == "you chose it" else f"picked because: {reason}"
-    lines = [limit_line(state, width), line(width, (how, GREY)), ""]
-    counted = set()
-    for model, role, is_working, task in rows:
+    idle = [(next((m for m in tokens if tier_of(m) == tier), tier), "", False, "") for tier in TIERS if tier not in active]
+    body, counted = [], set()
+    for model, role, is_working, task in rows + idle:
         # An alias and its full name are the same model; each total is shown once.
         key = tier_of(model) or model
         used = 0 if key in counted else sum(n for m, n in tokens.items() if (tier_of(m) or m) == key)
         counted.add(key)
         name = display_name(next((m for m in tokens if tier_of(m) == key), model) if model == key else model)
-        dot = ("●", GREEN) if is_working else ("○", GREY)
-        amount = f"  {compact(used)}" if used else ""
-        if role == "idle":
-            lines.append(line(width, (f"{name:<13}", GREY), ("idle ", GREY), dot, (amount, GREY)))
-            continue
-        lines.append(line(width, (f"{name:<13}", WHITE), (f"{role:<4} ", WHITE), dot))
-        doing = "working" if is_working else ("done" if role == "sub" else "ready")
-        lines.append(line(width, (f"  {doing}", GREEN if is_working else GREY), (amount, WHITE), (f"  {task}" if task else "", GREY)))
-    return lines
+        doing = "working" if is_working else {"main": "ready", "helper": "done"}.get(role, "idle")
+        amount = compact(used) if used else ""
+        right = [(amount, WHITE if role else GREY)]
+        if width >= 42:  # the dot says it too
+            right = [(f"{doing:<7}", GREEN if is_working else GREY), (f"{amount:>6}", right[0][1])]
+        body.append(([("● " if is_working else "○ ", GREEN if is_working else GREY),
+                      (f"{name:<12}", BOLD if role else GREY), (role, WHITE)], right))
+        if task and show_tasks:
+            body.append(([(f"  {task}", GREY)], ()))
+    total = sum(tokens.values())
+    return card(width, "MODELS", f"{compact(total)} tokens" if total else "", body, framed)
+
+
+def render(state, width, now, waited=0, height=None):
+    """The list as terminal lines, none wider than `width`. `now` and `waited` are in seconds."""
+    if state is None:
+        if waited < WAIT_S:
+            return [line(width, ("◆ ", AMBER), ("waiting for Claude…", GREY))]
+        help_text = (("No data from the ccode-hud plugin. If the chat has started, update the plugin:", AMBER),
+                     ("claude plugin update ccode-hud@ccode-setup", WHITE), ("Then close this window and run letscode claude again.", AMBER))
+        return [line(width, (part, color)) for text, color in help_text for part in textwrap.wrap(text, width, break_on_hyphens=False)]
+
+    tokens = {m: n for m, n in as_dict(state.get("tokens")).items() if isinstance(n, int)}
+    rows = model_rows(state, now)
+    is_working = any(row[2] for row in rows)
+    status = ("● Working", GREEN) if is_working else ("● Ready", AMBER)
+    header = [line(width, ("◆ Claude", TITLE), right=[status])]
+    reason = clean(as_dict(state.get("route")).get("reason", ""))
+    reason = "you chose the model" if reason == "you chose it" else reason
+    framed = width >= 24
+    why = card(width, "WHY THIS MODEL", "", [([(reason[:1].upper() + reason[1:], WHITE)], ())], framed) if reason else []
+    limit = limit_card(state, width, framed)
+    models = models_card(rows, tokens, width, True, framed)
+    brief = models_card(rows, tokens, width, False, framed)
+    bare = limit_card(state, width, False) + models_card(rows, tokens, width, False, False)
+    # A short pane gives up the least important part first, and the frames last.
+    choices = (header + limit + models + why, header + limit + models, header + limit + brief, header + bare, bare)
+    return next((lines for lines in choices if height is None or len(lines) <= height), choices[-1][:height])
 
 
 def is_running(pid):
@@ -193,7 +251,7 @@ def main(args):
     try:
         while is_running(pid):
             cols, rows = shutil.get_terminal_size((40, 20))
-            drawn = (cols, rows, render(load(path), max(1, cols - 1), time.time(), time.time() - started)[:rows])
+            drawn = (cols, rows, render(load(path), max(1, cols - 1), time.time(), time.time() - started, rows)[:rows])
             if drawn != shown:
                 shown = drawn
                 sys.stdout.write(f"{ESC}H" + "\r\n".join(f"{text}{ESC}K" for text in drawn[2]) + f"{ESC}J")

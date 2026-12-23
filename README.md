@@ -31,15 +31,20 @@ Both commands open with a centered, rotating **aicode by mukesh** logo. It runs 
 Plain `claude` and `codex` keep their usual model settings. Codex routing uses the experimental app server interface and can only change the model between answers. Choose `/model` to take over or use `LETSCODE_NO_ROUTER=1 letscode codex` to skip the relay.
 
 ```
-┌──────────────────────────────┬───────────────────────┐
-│                              │ you@pc:~/project$     │
-│                              │                       │
-│  Claude chat                 ├───────────────────────┤
-│                              │ 5h limit: 34% used    │
-│                              │ Opus 5.6     main ●   │
-│                              │ Sonnet 5.6   sub  ●   │
-│                              │ Haiku 5.5    idle ○   │
-└──────────────────────────────┴───────────────────────┘
+┌──────────────────────────────┬──────────────────────────────────┐
+│                              │ you@pc:~/project$                │
+│                              │                                  │
+│                              ├──────────────────────────────────┤
+│                              │ ◆ Claude               ● Working │
+│  Claude chat                 │ ╭─ 5-HOUR LIMIT ─ resets 14:30 ─╮│
+│                              │ │ ━━━━━━━────────────  34% used ││
+│                              │ ╰───────────────────────────────╯│
+│                              │ ╭─ MODELS ───────── 54k tokens ─╮│
+│                              │ │ ● Opus 5.6    main        42k ││
+│                              │ │ ● Sonnet 5.6  helper      12k ││
+│                              │ │ ○ Haiku 5.5               300 ││
+│                              │ ╰───────────────────────────────╯│
+└──────────────────────────────┴──────────────────────────────────┘
 ```
 
 ### Supported systems

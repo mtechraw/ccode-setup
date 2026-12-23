@@ -4,7 +4,7 @@
 
 ## The launcher
 
-`letscode` plays the boot screen and starts `codex`. Arguments are passed on, for example `letscode resume --last`.
+`letscode` shows the rotating **aicode by mukesh** logo for two seconds (press any key to skip or set `CCODE_NO_BOOT=1`) and starts `codex`. Arguments are passed on, for example `letscode resume --last`.
 
 On WSL with Windows Terminal it opens its own window in the same folder, with a sidebar on the right:
 

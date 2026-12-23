@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One-shot installer for the ccode setup: Claude Code plugins (mentor skill, rules and gate; HUD), the `ccode` launcher,
-# a 5-second boot screen, FiraCode Nerd Font, and (on WSL) a "Claude Code" Windows Terminal profile with white text on black,
+# the rotating aicode logo, FiraCode Nerd Font, and (on WSL) a "Claude Code" Windows Terminal profile with white text on black,
 # also applied to your WSL distro's own profile. On Windows Terminal, ccode opens a window with a terminal and a model list beside the chat.
 # For Codex: the `letscode` launcher (same boot screen) and the engineering-mentor skill, rules and gate hook.
 # Safe to re-run. Usage: ./install.sh [--local] [--skip-skills] [--skip-plugins] [--skip-codex]
@@ -15,7 +15,6 @@ GITHUB_REPO="mtechraw/ccode-setup"
 MARKETPLACE="ccode-setup"
 PROFILE_NAME="Claude Code"
 CODEX_PROFILE_NAME="Codex"
-GIF_NAME="ai-chip-flow.gif"
 
 use_local=false
 skip_plugins=false
@@ -132,11 +131,8 @@ if ! $skip_codex; then
   ok "installed ~/.local/bin/letscode and its project sidebar (Codex)"
   command -v codex >/dev/null 2>&1 || warn "codex is not on PATH yet; letscode needs the Codex CLI"
 fi
-mkdir -p "$HOME/.local/share/ccode"
-[ "$REPO_DIR/assets/background/$GIF_NAME" -ef "$HOME/.local/share/ccode/$GIF_NAME" ] ||
-  cp "$REPO_DIR/assets/background/$GIF_NAME" "$HOME/.local/share/ccode/"
-ok "installed the ccode-boot screen"
-python3 -c 'import PIL' 2>/dev/null || warn "Pillow is missing, so the boot screen shows text only. Fix: sudo apt install python3-pil (Debian, Ubuntu) or python3 -m pip install --user pillow"
+ok "installed the rotating aicode logo"
+
 case ":$PATH:" in
   *":$HOME/.local/bin:"*) ;;
   *) warn "~/.local/bin is not on PATH. Add this to ~/.bashrc: export PATH=\"\$HOME/.local/bin:\$PATH\"" ;;

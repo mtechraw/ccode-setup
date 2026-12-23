@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="assets/background/ai-chip-flow.gif" alt="The ccode boot animation: data flowing through a chip" width="640">
-
 # ccode
 
 **A workspace for [Claude Code](https://code.claude.com/docs/en/overview) that picks the right model for each question.**
@@ -14,6 +12,8 @@
 </div>
 
 ## What you get
+
+Both `ccode` (Claude Code) and `letscode` (Codex) open with a centered, rotating **aicode by mukesh** logo. It runs for two seconds on each interactive launch. Press any key to skip it. The terminal draws the logo directly, so no image files or graphics packages are needed. Plain `claude` and `codex` keep their usual startup.
 
 - **Automatic model choice.** Quick questions go to Haiku, everyday coding to Sonnet, and complex or new work to Opus.
 - **Parallel helpers.** Up to three subagents work at the same time on independent parts of a task.
@@ -54,7 +54,6 @@ You need:
 
 - [Claude Code](https://code.claude.com/docs/en/setup) 2.1.357 or later, signed in, with access to Haiku, Sonnet and Opus
 - `git`, `bash` and Python 3.9 or later
-- Optional: [Pillow](https://pypi.org/project/pillow/), for the boot animation (without it you see text only)
 
 ### Windows
 
@@ -70,7 +69,7 @@ ccode runs inside WSL and opens its window in Windows Terminal.
 3. Open your Linux distribution (for example Ubuntu) and run:
 
    ```bash
-   sudo apt update && sudo apt install -y git curl python3 python3-pil
+   sudo apt update && sudo apt install -y git curl python3
    curl -fsSL https://claude.ai/install.sh | bash
    ```
 
@@ -89,10 +88,10 @@ ccode runs inside WSL and opens its window in Windows Terminal.
 1. Install the tools. On Debian or Ubuntu:
 
    ```bash
-   sudo apt update && sudo apt install -y git curl python3 python3-pil
+   sudo apt update && sudo apt install -y git curl python3
    ```
 
-   On Fedora use `sudo dnf install git curl python3 python3-pillow`, and on Arch `sudo pacman -S git curl python python-pillow`.
+   On Fedora use `sudo dnf install git curl python3`, and on Arch `sudo pacman -S git curl python`.
 
 2. Install Claude Code, then run `claude` once to sign in:
 
@@ -138,8 +137,7 @@ ccode runs inside WSL and opens its window in Windows Terminal.
    echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
    ```
 
-5. Optional, for the boot animation: `python3 -m pip install --user pillow`
-6. Open a new terminal and run `ccode`.
+5. Open a new terminal and run `ccode`.
 
 ### What the installer changes
 
@@ -212,7 +210,6 @@ Your folder and arguments carry over to the new window. Environment variables se
 |---|---|
 | `CCODE_NO_PANES=1` | Stays in the current terminal, without side panes |
 | `CCODE_NO_BOOT=1` | Skips the boot screen (any key also skips it) |
-| `CCODE_BOOT_GIF=<file>` | Plays your own GIF |
 
 ## Built-in skills
 
@@ -269,7 +266,6 @@ Then close open `ccode` windows and start `ccode` again. They keep the old versi
 | `ccode: command not found` | Add `export PATH="$HOME/.local/bin:$PATH"` to `~/.bashrc` (or `~/.zshrc`) and open a new terminal. |
 | The model list says there's no data | Run `claude plugin update ccode-hud@ccode-setup`, close the window and run `ccode` again. |
 | "No Windows Terminal here" | Expected on Linux, on macOS and over SSH. Set `CCODE_NO_PANES=1` to hide the message. |
-| The boot screen shows only text | Install Pillow: `python3-pil` with `apt`, or `python3 -m pip install --user pillow`. |
 | Symbols look wrong | Choose **FiraCode Nerd Font** in your terminal's settings. |
 
 ## Uninstall
@@ -301,6 +297,7 @@ Run the tests:
 ```bash
 claude plugin test plugins/ccode-hud
 python3 -I extras/tests/test_ccode.py
+python3 -I extras/tests/test_boot.py
 python3 -I extras/tests/test_ccode_models.py
 python3 -I extras/tests/test_install.py
 python3 -I plugins/engineering-mentor/tests/test_mentor_gate.py

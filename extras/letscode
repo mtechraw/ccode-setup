@@ -4,7 +4,8 @@ if [[ ${1:-} == --ccode-window && ${2:-} =~ ^ccode-[0-9]+-[0-9]+$ && $# == 3 ]];
   window=$2
   mapfile -d '' -t launch < <(printf '%s' "$3" | base64 --decode)
   cd -- "${launch[0]}" || exit 1
-  set -- "${launch[@]:1}"
+  if [[ -n ${launch[1]} ]]; then export CCODE_NO_BOOT=${launch[1]}; fi
+  set -- "${launch[@]:2}"
   CCODE_WT_PROFILE=1
 fi
 
@@ -27,7 +28,7 @@ if [[ -n ${WSL_DISTRO_NAME:-} && -z ${SSH_CONNECTION:-} ]] && command -v cmd.exe
       window="ccode-$$-$RANDOM"
       # cmd.exe and wt both parse command-line punctuation. Transfer the exact
       # arguments as data, including empty strings, quotes, and semicolons.
-      payload=$(printf '%s\0' "$PWD" "$@" | base64 -w0)
+      payload=$(printf '%s\0' "$PWD" "${CCODE_NO_BOOT:-}" "$@" | base64 -w0)
       if (( ${#payload} < 7000 )) && (cd /mnt/c && cmd.exe /d /c wt.exe -w "$window" new-tab -p Codex \
         wsl.exe -d "$WSL_DISTRO_NAME" -u "$user" --exec /bin/bash -li "$bin_dir/letscode" --ccode-window "$window" "$payload"); then
         exit 0
@@ -46,5 +47,5 @@ if [[ -n ${WSL_DISTRO_NAME:-} && -z ${SSH_CONNECTION:-} ]] && command -v cmd.exe
     echo "Could not start the Codex window with this installation path or WSL identity." >&2
   fi
 fi
-CCODE_BOOT_LABEL=letscode "$bin_dir/ccode-boot"
+"$bin_dir/ccode-boot"
 exec codex "${sidebar_args[@]}" "$@"

@@ -440,16 +440,16 @@ def dashboard(screen, pid, attached_log=None):
                 write(row, pad + panel_width - 1, "│", styles["border"])
             write(row, pad + 2, content, styles[role])
         position = f"{offset + 1}–{min(offset + page, len(body))}/{len(body)}"
-        hint = "1–6 tabs  b board  ↑↓ scroll"
+        hint = "1–6 tabs  a activity  ↑↓ scroll"
         if len(hint) + len(position) + 2 > inner:
-            hint = "b board"
+            hint = "a activity"
         write(height - 1, pad, hint, styles["muted"])
         if len(hint) + len(position) < inner:
             write(height - 1, width - pad - len(position), position, styles["muted"])
         key = screen.getch()
         if key in (ord("q"), 27):
             break
-        if key == ord("b"):
+        if key == ord("a"):
             from board import monitor
             def snapshot():
                 return board_snapshot(pid, session)

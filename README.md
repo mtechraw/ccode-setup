@@ -203,7 +203,7 @@ letscode codex resume --last         # continue a conversation
 letscode codex --model MODEL         # disable automatic selection
 letscode codex models                # Codex models and activity, in another terminal
 
-letscode board                       # watch tasks and tracked Git changes
+letscode activity                    # watch tasks and tracked Git changes
 letscode team --help                 # manage task worktrees for either client
 ```
 
@@ -237,7 +237,7 @@ Your folder and arguments carry over to the new window. Environment variables se
 
 ## Task board and worktrees
 
-Press **b** in either model pane to see the current session. For a standalone Git board, run `letscode board` or `letscode board ~/projects/api ~/projects/web`. The standalone view has no connection to a chat.
+Press **a** in either model pane to see the current session. For a standalone Git board, run `letscode activity` or `letscode activity ~/projects/api ~/projects/web`. The standalone view has no connection to a chat.
 
 | Key | View |
 |---|---|
@@ -347,7 +347,7 @@ Keep any installer flags you used previously, such as `--local`. Restart `letsco
 |---|---|
 | `letscode: command not found` | Add `export PATH="$HOME/.local/bin:$PATH"` to `~/.bashrc` (or `~/.zshrc`) and open a new terminal. |
 | The model list says there's no data | Run `claude plugin update ccode-hud@ccode-setup`, close the window and run `letscode claude` again. |
-| The board shows no session data | Run the board from a model pane with **b**. A standalone board only monitors Git and local tasks. |
+| The board shows no session data | Run the board from a model pane with **a**. A standalone board only monitors Git and local tasks. |
 | A new file is missing from Diff | The view compares tracked files against HEAD. Check `git status --short` for untracked files. |
 | `ccode: command not found` | It was replaced by `letscode claude`. |
 | "No Windows Terminal here" | Expected on Linux, on macOS and over SSH. Set `CCODE_NO_PANES=1` to hide the message. |

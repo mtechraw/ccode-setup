@@ -187,7 +187,7 @@ def render(state, width, now, waited=0, height=None):
     rows = model_rows(state, now)
     is_working = any(row[2] for row in rows)
     status = ("● Working", GREEN) if is_working else ("● Ready", AMBER)
-    header = [line(width, ("◆ Claude  b board", TITLE), right=[status])]
+    header = [line(width, ("◆ Claude  a activity", TITLE), right=[status])]
     reason = clean(as_dict(state.get("route")).get("reason", ""))
     reason = "you chose the model" if reason == "you chose it" else reason
     framed = width >= 24
@@ -259,7 +259,7 @@ def main(args):
                 sys.stdout.flush()
             if tty_state is None:
                 time.sleep(1)
-            elif select.select([sys.stdin], [], [], 1)[0] and os.read(0, 1) == b"b":
+            elif select.select([sys.stdin], [], [], 1)[0] and os.read(0, 1) == b"a":
                 import curses
                 from board import monitor
                 directory = (load(path) or {}).get("cwd") or os.getcwd()

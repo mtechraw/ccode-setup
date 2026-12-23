@@ -32,7 +32,7 @@ On WSL, Windows Terminal opens the chat on the left and a shell above the model 
 
 On Linux and macOS, run `letscode codex models` in another terminal. If several sessions are open, use `letscode codex models PID` with a listed process ID. Press **1–6** for Models, Overview, Metrics, Files, Commands and History. Use the arrow keys or Page Up/Down to scroll and **q** to close the dashboard.
 
-Press **b** to open the [task board](../README.md#task-board-and-worktrees). Codex reports helper roles in place of private task descriptions. Run `letscode team open NAME codex` to start Codex in a named task’s worktree. The board reads live context size and usage windows from the relay when available, with session logs as a fallback. Only the session-wide helper limit applies in Codex.
+Press **a** to open the [task board](../README.md#task-board-and-worktrees). Codex reports helper roles in place of private task descriptions. Run `letscode team open NAME codex` to start Codex in a named task’s worktree. The board reads live context size and usage windows from the relay when available, with session logs as a fallback. Only the session-wide helper limit applies in Codex.
 
 Models shows each main or helper model, working or idle status, reported tokens and the reason for the choice. Token counts are per session and include cached input. They exclude the separate rating calls and are not a billing estimate. Other tabs read the normal Codex session log when available.
 

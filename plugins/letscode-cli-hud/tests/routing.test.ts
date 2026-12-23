@@ -8,6 +8,7 @@ test('a small query goes to Haiku for every step, rated once', async ($, on) => 
   await e.submit('what does this flag do?')
   const turn = await e.begin('what does this flag do?')
   expect([await e.step(turn, 0), await e.step(turn, 1), await e.step(turn, 2)]).toEqual(['haiku', 'haiku', 'haiku'])
+  expect(e.world.sent.map(s => s.effort)).toEqual(['low', 'low', 'low'])
   expect(e.world.ratings.length).toBe(1)
 })
 
@@ -19,8 +20,8 @@ test('subagent steps are never changed', async ($, on) => {
   expect(await e.step(turn, 0, 'a1')).toBe(OPUS)
 })
 
-test('without CCODE_HUD nothing is rated or changed', async ($, on) => {
-  const e = engine($, on, { env: { CCODE_HUD: '' } })
+test('without LETSCODE_CLI_HUD nothing is rated or changed', async ($, on) => {
+  const e = engine($, on, { env: { LETSCODE_CLI_HUD: '' } })
   await e.start()
   expect(await e.ask('hi')).toBe(OPUS)
   expect(e.world.ratings).toEqual([])
@@ -84,7 +85,7 @@ test('escalate changes nothing while a model is forced', async ($, on) => {
 test('escalate is offered to the main chat only', async ($, on) => {
   const e = engine($, on)
   await e.start()
-  const offer = (agentId?: string) => $.tool.offer({ tool: ESCALATE, provider: { kind: 'plugin', name: 'ccode-hud' }, for: 'list', ...(agentId ? { agentId } : {}) } as any)
+  const offer = (agentId?: string) => $.tool.offer({ tool: ESCALATE, provider: { kind: 'plugin', name: 'letscode-cli-hud' }, for: 'list', ...(agentId ? { agentId } : {}) } as any)
   expect([(await offer()).isOffered, (await offer('a1')).isOffered]).toEqual([true, false])
 })
 
@@ -100,7 +101,7 @@ test('changing /model forces that model; one the router does not know is left al
 })
 
 test('starting with --model forces that model', async ($, on) => {
-  const e = engine($, on, { env: { CCODE_FORCED_MODEL: 'sonnet' }, model: 'claude-sonnet-5-6' })
+  const e = engine($, on, { env: { LETSCODE_CLI_FORCED_MODEL: 'sonnet' }, model: 'claude-sonnet-5-6' })
   await e.start()
   expect(await e.ask('hi')).toBe('sonnet')
   expect(e.world.ratings).toEqual([])
@@ -246,8 +247,8 @@ test('seven helpers are registered across the three models', async ($, on) => {
   ])
 })
 
-test('without CCODE_HUD there are no helpers, no limit and no instruction', async ($, on) => {
-  const e = engine($, on, { env: { CCODE_HUD: '' } })
+test('without LETSCODE_CLI_HUD there are no helpers, no limit and no instruction', async ($, on) => {
+  const e = engine($, on, { env: { LETSCODE_CLI_HUD: '' } })
   await e.start()
   e.world.agents = running(3)
   const started = spawn($)
@@ -311,7 +312,7 @@ test('the main chat always gets the same instruction about helpers', async ($, o
   e.world.agents = running(3)
   await e.route('haiku')
   expect(await text()).toEqual(first)
-  expect(first).toMatchObject({ id: 'ccode-hud:helpers', scope: 'session' })
+  expect(first).toMatchObject({ id: 'letscode-cli-hud:helpers', scope: 'session' })
   expect(first!.text).toMatch(/at most 3 at once/)
   const subagent = await $.prompt.compose({ model: OPUS, promptModel: OPUS, surfaces: [], tools: ['Read'], outputStyle: null, traits: [] } as any)
   expect(subagent.sections.length).toBe(1)
@@ -346,7 +347,7 @@ test('a short resumed chat still sends a small question to Haiku', async ($, on)
   expect(await e.ask('hi')).toBe('haiku')
 })
 
-test('/resume inside ccode forgets the first chat: "go on" is not its small question', async ($, on) => {
+test('/resume inside letscode-cli forgets the first chat: "go on" is not its small question', async ($, on) => {
   const e = engine($, on)
   await e.start()
   expect(await e.ask('hi')).toBe('haiku')
@@ -354,7 +355,7 @@ test('/resume inside ccode forgets the first chat: "go on" is not its small ques
   expect(await e.ask('go on')).toBe('opus')
 })
 
-test('/resume inside ccode counts the other chat as loaded by Opus', async ($, on) => {
+test('/resume inside letscode-cli counts the other chat as loaded by Opus', async ($, on) => {
   const e = engine($, on)
   await e.start()
   await e.ask('hi')
@@ -364,7 +365,7 @@ test('/resume inside ccode counts the other chat as loaded by Opus', async ($, o
 })
 
 test('a claude -p started from inside the chat is left alone', async ($, on) => {
-  const e = engine($, on, { env: { CCODE_RUN_ID: 'ccode-12-34' } })
+  const e = engine($, on, { env: { LETSCODE_CLI_RUN_ID: 'letscode-cli-12-34' } })
   await e.start(false)
   expect(await e.ask('hi')).toBe(OPUS)
   expect([e.world.ratings, e.world.fileCalls, e.world.registered]).toEqual([[], [], []])

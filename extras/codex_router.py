@@ -11,6 +11,33 @@ from dataclasses import dataclass, field
 LUNA, SOL, ASTRA = MODELS = ("gpt-6-luna", "gpt-6.2-sol", "gpt-6.3-astra")
 LABELS = {"small": LUNA, "small-or-normal": SOL, "normal": SOL,
           "normal-or-complex": ASTRA, "complex": ASTRA}
+EFFORT = {"small": "low", "small-or-normal": "medium", "normal": "medium",
+          "normal-or-complex": "high", "complex": "high"}
+
+
+def catalog_effort(model):
+    return ([e["reasoningEffort"] for e in model.get("supportedReasoningEfforts", [])],
+            model.get("defaultReasoningEffort"))
+
+
+def turn_effort(text, reason, previous):
+    label = reason.replace(" ", "-")
+    if label in EFFORT:
+        return EFFORT[label]
+    if reason == "same task":
+        return previous or "high"
+    if reason in ("Astra already loaded", "long chat"):
+        # Cached Astra skips the network rating. Keep follow-ups at the previous level.
+        if " ".join(re.findall("[a-z]+", text.lower())) in GO:
+            return previous or "high"
+        if re.search(r"\b(design|architect\w*|implement|refactor|migrat\w*|debug|investigate|audit|race condition|deadlock)\b", text, re.I):
+            return "high"
+        if len(text) < 160 and re.match(r"\s*(what is|what's|where is|when|who|list|show|find|lookup)\b", text, re.I):
+            return "low"
+        return "medium"
+    return "high"
+
+
 RULES = """Rate how much work a request to a coding assistant will need, not its length.
 small = quick factual question, lookup or single simple command. No code change, explanation or debugging.
 normal = everyday coding, ANY small code change, explaining or debugging one file or function.
@@ -69,6 +96,8 @@ class Chat:
     effort: str
     model: str
     reason: str = "waiting for a question"
+    selected_effort: str = None
+    manual_effort: bool = False
     previous: str = ""
     answer: str = ""
     loaded: float = 0
@@ -95,6 +124,8 @@ class Chat:
     def row(self):
         row = dict(model=self.model, role=self.role, reason=self.reason,
                    working=self.working, tokens=self.tokens[self.model])
+        if self.role == "main" and self.selected_effort and self.reason != "rating":
+            row["effort"] = self.selected_effort
         if self.role == "sub":
             row.update(startedAt=self.started * 1000, activity=self.activity * 1000,
                        endedAt=None if self.working else self.activity * 1000,
@@ -131,6 +162,7 @@ class Router:
         self.main = self.configured = ""
         self.internal = set()
         self.efforts = {}
+        self.fixed_effort = None
         self.pinned = False
         self.limits = {}
 
@@ -194,11 +226,20 @@ class Router:
         model = LABELS[label]
         return model, label.replace("-", " ")
 
+    def supported_effort(self, model, desired):
+        options, default = self.efforts.get(model, ([], None))
+        if not options:
+            return default if model in self.efforts else desired
+        if desired in options:
+            return desired
+        return default if default in options else options[0]
+
     async def route(self, c, msg, text):
         try:
             model, reason = await self.choose(c, text)
             if c.rating is not asyncio.current_task():
                 return  # Esc was pressed while Python was handing over the rating.
+            desired = turn_effort(text, reason, c.selected_effort)
             if c.context > 90000 and c.previous:
                 if (model not in MODELS or c.previous not in MODELS
                         or MODELS.index(c.previous) > MODELS.index(model)):
@@ -206,6 +247,7 @@ class Router:
             if self.pinned or self.mentor_active(c):
                 c.reason = "manual selection" if self.pinned else "mentor task"
                 c.model = c.pin or msg["params"].get("model") or c.model
+                c.selected_effort = c.effort if c.pin else msg["params"].get("effort")
                 if c.pin:
                     override(msg, c.pin, c.effort)
                 self.pending[msg["id"]] = ("turn/start", c.tid)
@@ -215,9 +257,10 @@ class Router:
                 self.warn(c, f"{reason if reason == 'rater unavailable' else 'model unavailable'}, using {c.default}")
                 model, reason = c.default, "configured fallback"
             c.model, c.reason = model, reason
-            efforts, fallback = self.efforts.get(model, ([], None))
-            effort = c.effort if not efforts or c.effort in efforts else fallback
-            override(msg, model, effort)
+            if c.manual_effort or reason == "configured fallback":
+                desired = c.effort
+            c.selected_effort = self.supported_effort(model, desired)
+            override(msg, model, c.selected_effort)
             c.retry = msg if model != c.default else None
             self.pending[msg["id"]] = ("turn/start", c.tid)
             self.send(msg)
@@ -267,7 +310,8 @@ class Router:
         c.working = True
         c.model, c.reason = c.default, "configured fallback"
         self.warn(c, f"chosen model failed, continuing on {c.default}")
-        override(msg, c.default, c.effort)
+        c.selected_effort = self.supported_effort(c.default, c.effort)
+        override(msg, c.default, c.selected_effort)
         if new_turn:
             msg["id"] = str(uuid.uuid4())
             self.internal.add(msg["id"])
@@ -299,6 +343,7 @@ class Router:
                 c.retry = None
             if method == "thread/settings/update" and p.get("effort"):
                 c.effort = p["effort"]
+                c.manual_effort = True
             if c.rating and method == "turn/interrupt":
                 c.rating.cancel()
                 c.rating = c.retry = None
@@ -322,6 +367,7 @@ class Router:
                 if self.pinned or self.mentor_active(c) or starting_mentor or not text:
                     self.pending[msg["id"]] = ("turn/start", c.tid)
                     c.model = p.get("model") or c.model
+                    c.selected_effort = p.get("effort") or c.effort
                     c.reason = "manual selection" if self.pinned else "mentor task" if text else "session model"
                 else:
                     c.reason = "rating"
@@ -339,6 +385,8 @@ class Router:
         tid = thread["id"]
         c = Chat(tid, thread.get("sessionId") or tid, self.configured or result["model"],
                  result.get("reasoningEffort"), result["model"])
+        if self.fixed_effort:
+            c.effort, c.manual_effort = self.fixed_effort, True
         c.rollout = thread.get("path") or ""
         if method != "thread/start":
             c.previous = ASTRA
@@ -383,8 +431,8 @@ class Router:
                 for model in result["data"]:
                     if not model.get("hidden"):
                         self.models.add(model["id"])
-                        options = [e["reasoningEffort"] for e in model.get("supportedReasoningEfforts", [])]
-                        self.efforts[model["id"]] = (options, model.get("defaultReasoningEffort"))
+                        if "supportedReasoningEfforts" in model:
+                            self.efforts[model["id"]] = catalog_effort(model)
             elif method == "account/rateLimits/read":
                 self.read_limits(result.get("rateLimits") or {})
             elif method == "config/read":

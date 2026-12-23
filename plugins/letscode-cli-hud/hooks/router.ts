@@ -4,16 +4,16 @@ import type { EngineInterface, On, PromptSubmitInput, TurnCompleteInput } from '
 
 import type { RouteView } from '../types'
 import {
-  choose, decide, moveUp, OPUS_LOADED_MS, parseLabel, RATING_RULES, RATING_SCHEMA, ratingPrompt, tierOf, TIERS,
+  choose, decide, effortFor, moveUp, OPUS_LOADED_MS, parseLabel, RATING_RULES, RATING_SCHEMA, ratingPrompt, tierOf, TIERS,
 } from './route'
 import type { Choice, Tier } from './route'
 import { noteCache, noteMain, noteRoute, noteUsage, publish } from './workspace'
 
-export const route = atom({ plugin: 'ccode-hud', key: 'route' } as const, { mode: 'auto', tier: null, reason: 'no question yet' })
+export const route = atom({ plugin: 'letscode-cli-hud', key: 'route' } as const, { mode: 'auto', tier: null, reason: 'no question yet' })
 
 const RATING_TIMEOUT_MS = 3_000
 const MAX_PENDING = 20
-const ESCALATE = /^mcp__ccode-hud__escalate$/
+const ESCALATE = /^mcp__letscode-cli-hud__escalate$/
 const TYPED = new Set(['composer', 'bridge', 'sdk', 'unclassified'])
 const NAMES: Record<Tier, string> = { haiku: 'Haiku', sonnet: 'Sonnet', opus: 'Opus' }
 
@@ -53,6 +53,8 @@ let isEnabled = false
 /** The model the person forced: a tier, `other` for one the router doesn't handle, or null for automatic. */
 let pin: Tier | 'other' | null = null
 let sessionModel = ''
+let fixedEffort = false
+let previousEffort: Choice['effort']
 let previous: Tier | null = null
 let opusAnsweredAt: number | null = null
 function rememberOpus(at: number | null) {
@@ -69,7 +71,7 @@ let isResumed = false
 
 async function show($: EngineInterface, choice: Choice): Promise<void> {
   const mode = pin === null ? 'auto' : 'forced'
-  noteRoute(mode, choice.reason)
+  noteRoute(mode, choice.reason, choice.effort)
   if (currentTurn !== null) noteMain(choice.tier ?? sessionModel, true)
   await update($, route, (): RouteView => ({ mode, ...choice })).catch(() => undefined)
   await publish($)
@@ -89,6 +91,7 @@ function takePrompt(text: string): Prompt {
 }
 
 function forget() {
+  previousEffort = undefined
   previous = null
   rememberOpus(null)
   lastAnswer = ''
@@ -117,9 +120,13 @@ async function pick($: EngineInterface, text: string): Promise<Choice> {
     ...prompt, lastAnswer, isMentorActive: mentor, pin: pin === 'other' ? null : pin, previous,
     contextTokens: usage.context.tokens ?? (isResumed ? Infinity : 0),
   })
-  if (!('rate' in decision)) return decision
+  if (!('rate' in decision)) {
+    if (!decision.tier || pin || fixedEffort) return decision
+    return { ...decision, effort: decision.reason === 'same task' ? previousEffort ?? 'high' : 'high' }
+  }
   const label = await rate($, prompt.text, lastAnswer)
-  return choose(label, { floor: decision.floor, previous, isOpusLoaded: await isOpusLoaded($) })
+  const choice = choose(label, { floor: decision.floor, previous, isOpusLoaded: await isOpusLoaded($) })
+  return fixedEffort ? choice : { ...choice, effort: effortFor(label) }
 }
 
 /** Moves the running turn to a stronger model; answers why not when it can't. */
@@ -129,17 +136,19 @@ async function raise($: EngineInterface, target: 'next' | 'opus', reason: string
   if (currentTurn === null || !choice?.tier) return 'The model is not chosen automatically in this turn.'
   if (choice.tier === 'opus') return 'This turn already runs on the strongest model.'
   const next: Choice = { tier: target === 'opus' ? 'opus' : moveUp(choice.tier, await isOpusLoaded($)), reason }
+  if (!fixedEffort) next.effort = next.tier === 'opus' ? 'high' : 'medium'
   turns.set(currentTurn, next)
   await show($, next)
   return null
 }
 
-/** Call from session.start in ccode sessions only: until then every hook here passes through. */
+/** Call from session.start in letscode-cli sessions only: until then every hook here passes through. */
 export async function startRouter($: EngineInterface) {
   isEnabled = true
   const [model, forced, count] = await Promise.all([
-    $.session.model(), $.env.get('CCODE_FORCED_MODEL'), $.session.turns(),
+    $.session.model(), $.env.get('LETSCODE_CLI_FORCED_MODEL'), $.session.turns(),
   ])
+  fixedEffort = Boolean(await $.env.get('LETSCODE_CLI_FIXED_EFFORT') || await $.env.get('CLAUDE_CODE_EFFORT_LEVEL'))
   sessionModel = model
   pin = forced ? (tierOf(model) ?? 'other') : null
   if (count > 0) await noteResumed($)
@@ -195,7 +204,7 @@ export function connectRouter(on: On): void {
     const asked = e.args.trim().toLowerCase()
     if (asked === '') {
       const now = await read($, route)
-      return { text: `Model choice: ${now.mode}. Last: ${now.tier ? NAMES[now.tier] : 'your own model'} (${now.reason}).` }
+      return { text: `Model choice: ${now.mode}. Last: ${now.tier ? NAMES[now.tier] : 'your own model'} (${now.reason})${now.effort ? ` · effort: ${now.effort}` : ''}.` }
     }
     if (asked === 'auto') {
       pin = null
@@ -243,8 +252,11 @@ export function connectRouter(on: On): void {
   })
 
   on('turn.step', async function* ($, e, next) {
-    const tier = e.agentId === undefined ? turns.get(e.turnId)?.tier : null
-    let result = yield* next(tier ? { ...e, model: tier } : e)
+    const choice = e.agentId === undefined ? turns.get(e.turnId) : undefined
+    const tier = choice?.tier
+    const request = tier ? { ...e, model: tier } : e
+    if (choice?.effort) request.effort = choice.effort
+    let result = yield* next(request)
     if (tier && result.usage === null && !next.signal.aborted) {
       const instead: Choice = { tier: null, reason: `${tier} unavailable` }
       turns.set(e.turnId, instead)
@@ -255,6 +267,7 @@ export function connectRouter(on: On): void {
       noteUsage(result.usage)
       if (e.agentId === undefined) {
         noteMain(result.usage.model, true)
+        previousEffort = turns.get(e.turnId)?.effort
         previous = tierOf(result.usage.model)
         isResumed = false
         if (previous === 'opus') rememberOpus(await $.clock.now())

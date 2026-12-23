@@ -1,4 +1,4 @@
-// ccode HUD by Mukesh Rawat: a live usage dashboard for sessions started by `letscode claude`, opened with /hud.
+// letscode-cli HUD by Mukesh Rawat: a live usage dashboard for sessions started by `letscode claude`, opened with /hud.
 // It also connects model choice (router.ts), helpers (helpers.ts) and the published state (workspace.ts).
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren } from 'claude-code'
@@ -9,19 +9,19 @@ import { mainModel, publish, startWorkspace } from './workspace'
 import { connectRouter, noteCompleted, noteSubmitted, startRouter } from './router'
 
 const AUTHOR = 'Mukesh Rawat'
-const PANE = 'ccode-hud'
+const PANE = 'letscode-cli-hud'
 const WIDTH_SHARE = 0.4 // the panel takes 40% of the window
 const MAX_COMMANDS = 500
 const CMD_WINDOW_ROWS = 12 // about 250px at a usual terminal line height
 const MAX_TURNS = 40
 
-const hud = atom({ plugin: 'ccode-hud', key: 'hud' } as const, null)
-const usage = atom({ plugin: 'ccode-hud', key: 'usage' } as const, null)
-const files = atom({ plugin: 'ccode-hud', key: 'files' } as const, [])
-const commands = atom({ plugin: 'ccode-hud', key: 'commands' } as const, [])
-const turnLog = atom({ plugin: 'ccode-hud', key: 'turns' } as const, [])
-const tab = atom({ plugin: 'ccode-hud', key: 'tab' } as const, 'overview')
-const cmdScroll = atom({ plugin: 'ccode-hud', key: 'cmdScroll' } as const, 0)
+const hud = atom({ plugin: 'letscode-cli-hud', key: 'hud' } as const, null)
+const usage = atom({ plugin: 'letscode-cli-hud', key: 'usage' } as const, null)
+const files = atom({ plugin: 'letscode-cli-hud', key: 'files' } as const, [])
+const commands = atom({ plugin: 'letscode-cli-hud', key: 'commands' } as const, [])
+const turnLog = atom({ plugin: 'letscode-cli-hud', key: 'turns' } as const, [])
+const tab = atom({ plugin: 'letscode-cli-hud', key: 'tab' } as const, 'overview')
+const cmdScroll = atom({ plugin: 'letscode-cli-hud', key: 'cmdScroll' } as const, 0)
 
 // Dark dashboard palette: amber accent, white text, and one colour per token kind.
 const C = {
@@ -215,8 +215,8 @@ export const register: Register = on => {
   let turnToolCalls = 0
 
   on('session.start', async ($, e, next) => {
-    // A `claude -p` that Claude runs inside the chat inherits CCODE_HUD, but it has nobody at the prompt.
-    isEnabled = e.isInteractive && (await $.env.get('CCODE_HUD')) === '1'
+    // A `claude -p` that Claude runs inside the chat inherits LETSCODE_CLI_HUD, but it has nobody at the prompt.
+    isEnabled = e.isInteractive && (await $.env.get('LETSCODE_CLI_HUD')) === '1'
     if (isEnabled) {
       await startWorkspace($).catch(() => undefined)
       await startRouter($).catch(() => undefined)
@@ -234,8 +234,8 @@ export const register: Register = on => {
       await $.ui.close({ id: PANE })
       return { text: 'Dashboard closed.' }
     }
-    // Docked beside the chat. The dock takes its width only when it opens, so ccode passes the chat pane's width in CCODE_COLS.
-    const chatColumns = Number(await $.env.get('CCODE_COLS')) || 0
+    // Docked beside the chat. The dock takes its width only when it opens, so letscode-cli passes the chat pane's width in LETSCODE_CLI_COLS.
+    const chatColumns = Number(await $.env.get('LETSCODE_CLI_COLS')) || 0
     const columns = chatColumns > 0 ? Math.round(chatColumns * WIDTH_SHARE) : undefined
     await $.ui.open({ id: PANE, title: 'letscode', ...(columns ? { columns } : {}) })
     return { text: 'Dashboard opened. Type /hud again to close it.' }

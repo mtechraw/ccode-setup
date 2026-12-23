@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for extras/ccode-models. Run: python3 -I extras/tests/test_ccode_models.py"""
+"""Tests for extras/letscode-cli-models. Run: python3 -I extras/tests/test_letscode_cli_models.py"""
 import copy
 import fcntl
 import importlib.machinery
@@ -18,10 +18,10 @@ import time
 import unittest
 from datetime import datetime
 
-SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "ccode-models")
+SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "letscode-cli-models")
 sys.dont_write_bytecode = True
-loader = importlib.machinery.SourceFileLoader("ccode_models", SCRIPT)
-spec = importlib.util.spec_from_loader("ccode_models", loader)
+loader = importlib.machinery.SourceFileLoader("letscode_cli_models", SCRIPT)
+spec = importlib.util.spec_from_loader("letscode_cli_models", loader)
 models = importlib.util.module_from_spec(spec)
 loader.exec_module(models)
 
@@ -139,8 +139,8 @@ class Render(unittest.TestCase):
         for width in (30, 60):
             lines = plain(models.render(None, width, NOW, waited=30))
             text = " ".join(" ".join(lines).split())
-            self.assertIn("No data from the ccode-hud plugin", text)
-            self.assertIn("claude plugin update ccode-hud@ccode-setup", text)
+            self.assertIn("No data from the letscode-cli-hud plugin", text)
+            self.assertIn("claude plugin update letscode-cli-hud@letscode-cli", text)
             self.assertIn("run letscode claude again", text)
             self.assertLessEqual(max(map(len, lines)), width)
 
@@ -180,7 +180,7 @@ class Load(unittest.TestCase):
 
 
 class Program(unittest.TestCase):
-    def run_until_parent_ends(self, home, run_id="ccode-1-2"):
+    def run_until_parent_ends(self, home, run_id="letscode-cli-1-2"):
         parent = subprocess.Popen(["sleep", "60"])
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 20, 50, 0, 0))
@@ -203,11 +203,11 @@ class Program(unittest.TestCase):
         os.close(master)
         return out.decode(errors="replace"), code, time.time() - started
 
-    def test_draws_then_ends_with_ccode_and_cleans_up(self):
+    def test_draws_then_ends_with_letscode_cli_and_cleans_up(self):
         with tempfile.TemporaryDirectory() as home:
-            folder = os.path.join(home, ".local/state/ccode")
+            folder = os.path.join(home, ".local/state/letscode-cli")
             os.makedirs(folder)
-            mine, old, recent, other = (os.path.join(folder, n) for n in ("ccode-1-2.json", "ccode-3-4.json", "ccode-5-6.json", "notes.txt"))
+            mine, old, recent, other = (os.path.join(folder, n) for n in ("letscode-cli-1-2.json", "letscode-cli-3-4.json", "letscode-cli-5-6.json", "notes.txt"))
             for path in (mine, old, recent, other):
                 with open(path, "w") as f:
                     json.dump(STATE, f)
@@ -219,10 +219,10 @@ class Program(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertLess(took, 3)
             self.assertIn("\x1b[?25h", out)  # the cursor comes back
-            self.assertEqual(sorted(os.listdir(folder)), ["ccode-5-6.json", "notes.txt"])
+            self.assertEqual(sorted(os.listdir(folder)), ["letscode-cli-5-6.json", "notes.txt"])
 
     def test_refuses_a_bad_run_id_or_pid(self):
-        for args in (["../x", "1"], ["ccode-1-2", "x"], []):
+        for args in (["../x", "1"], ["letscode-cli-1-2", "x"], []):
             done = subprocess.run([sys.executable, SCRIPT, *args], capture_output=True, text=True, timeout=5)
             self.assertEqual(done.returncode, 2, args)
 

@@ -73,6 +73,10 @@ class Routing(unittest.IsolatedAsyncioTestCase):
                 self.label = label
                 self.assertEqual(await self.ask(), model)
                 row = json.loads((self.root / "models.json").read_text())[0]
+                effort = {LUNA: "low", SOL: "medium", ASTRA: "high"}[model]
+                self.assertEqual(row["effort"], effort)
+                self.assertEqual(self.out[-1]["params"]["effort"], effort)
+                self.assertEqual(self.out[-1]["params"]["collaborationMode"]["settings"]["reasoning_effort"], effort)
                 self.assertEqual((row["model"], row["reason"]), (model, label.replace("-", " ")))
                 self.finish()
 

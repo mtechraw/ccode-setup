@@ -12,7 +12,7 @@ import time
 import unittest
 
 EXTRAS = Path(__file__).resolve().parents[1]
-BOOT = runpy.run_path(str(EXTRAS / "ccode-boot"))
+BOOT = runpy.run_path(str(EXTRAS / "letscode-cli-boot"))
 
 
 class Boot(unittest.TestCase):
@@ -33,7 +33,7 @@ class Boot(unittest.TestCase):
                 stub.write_text('#!/bin/sh\necho "started $*"\n')
                 stub.chmod(0o755)
             env = dict(PATH=f"{folder}:/usr/bin:/bin", TERM="xterm", HOME=folder,
-                       CCODE_NO_PANES="1", LETSCODE_NO_ROUTER="1", LANG="en_US.UTF-8")
+                       LETSCODE_CLI_NO_PANES="1", LETSCODE_NO_ROUTER="1", LANG="en_US.UTF-8")
             master, slave = pty.openpty()
             self.addCleanup(os.close, master)
             self.addCleanup(os.close, slave)
@@ -55,13 +55,13 @@ class Boot(unittest.TestCase):
             return data
 
     def test_launchers(self):
-        for name, tool in (("ccode", ()), ("letscode", ("codex",))):
+        for name, tool in (("letscode-cli", ()), ("letscode", ("codex",))):
             with self.subTest(name=name):
-                data = self.launch(name, *tool, "hello", skip=name == "ccode")
+                data = self.launch(name, *tool, "hello", skip=name == "letscode-cli")
                 self.assertEqual(data.count(b"\033[?1049h"), 1)
                 self.assertIn(b"by mukesh", data)
                 self.assertIn(b"\033[?25h\033[?1049lstarted hello", data)
-                if name == "ccode":
+                if name == "letscode-cli":
                     self.assertLess(data.count(b"aicode"), 10)
                 else:
                     self.assertGreater(data.count(b"aicode"), 10)
@@ -69,7 +69,7 @@ class Boot(unittest.TestCase):
 
     def test_codex_window_skip(self):
         payload = base64.b64encode(b"/tmp\0001\000resume\000--last\000").decode()
-        data = self.launch("letscode", "--ccode-window", "ccode-1-2", payload)
+        data = self.launch("letscode", "--letscode-cli-window", "letscode-cli-1-2", payload)
         self.assertEqual(data.strip(), b"started resume --last")
 
 

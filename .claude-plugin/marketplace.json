@@ -1,5 +1,5 @@
 {
-  "name": "ccode-setup",
+  "name": "letscode-cli",
   "owner": { "name": "Mukesh Rawat" },
   "metadata": { "description": "Claude Code setup: the letscode workspace with automatic model choice, and an engineering mentor" },
   "plugins": [
@@ -9,8 +9,8 @@
       "description": "Human-first engineering mentor skill (S0-S10 workflow, manual activation only) plus its global rules and gate hook"
     },
     {
-      "name": "ccode-hud",
-      "source": "./plugins/ccode-hud",
+      "name": "letscode-cli-hud",
+      "source": "./plugins/letscode-cli-hud",
       "description": "Claude Code model routing, seven helper roles, configurable concurrency and live session data for the letscode task board and /hud"
     }
   ]

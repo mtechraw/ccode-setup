@@ -78,7 +78,7 @@ def stop(*_):
 
 
 def main():
-    if (os.getenv("CCODE_NO_BOOT") == "1" or os.getenv("TERM") == "dumb"
+    if (os.getenv("LETSCODE_CLI_NO_BOOT") == "1" or os.getenv("TERM") == "dumb"
             or not sys.stdin.isatty() or not sys.stdout.isatty()):
         return
     fd = sys.stdin.fileno()

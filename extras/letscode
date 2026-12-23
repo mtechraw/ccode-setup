@@ -18,24 +18,24 @@ EOF
 }
 
 # Restore the calling shell's directory and arguments inside the themed window.
-if [[ ${1:-} == --ccode-window && ${2:-} =~ ^ccode-[0-9]+-[0-9]+$ && $# == 3 ]]; then
+if [[ ${1:-} == --letscode-cli-window && ${2:-} =~ ^letscode-cli-[0-9]+-[0-9]+$ && $# == 3 ]]; then
   window=$2
   mapfile -d '' -t launch < <(printf '%s' "$3" | base64 --decode)
   cd -- "${launch[0]}" || exit 1
-  if [[ -n ${launch[1]} ]]; then export CCODE_NO_BOOT=${launch[1]}; fi
+  if [[ -n ${launch[1]} ]]; then export LETSCODE_CLI_NO_BOOT=${launch[1]}; fi
   if [[ ${launch[2]:-} == router-off || ${launch[2]:-} == router-on ]]; then
     if [[ ${launch[2]} == router-off ]]; then LETSCODE_NO_ROUTER=1; fi
     set -- "${launch[@]:3}"
   else
     set -- "${launch[@]:2}"
   fi
-  CCODE_WT_PROFILE=1
+  LETSCODE_CLI_WT_PROFILE=1
 else
   # Only what was typed names the tool: inside the new window, the arguments are already Codex's own.
   case "${1:-}" in
     team) shift; exec python3 -B "$bin_dir/team.py" "$@" ;;
     activity) shift; exec "$bin_dir/letscode-hud" --board "$@" ;;
-    claude) shift; exec "$bin_dir/ccode" "$@" ;;
+    claude) shift; exec "$bin_dir/letscode-cli" "$@" ;;
     codex) shift ;;
     -h|--help|help) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
@@ -56,30 +56,30 @@ esac
 sidebar_args=()
 hud="$bin_dir/letscode-hud"
 windows_terminal() { (cd /mnt/c 2>/dev/null || cd /; cmd.exe /d /c wt.exe "$@"); }
-if [[ ${CCODE_NO_PANES:-0} != 1 && -n ${WSL_DISTRO_NAME:-} && -z ${SSH_CONNECTION:-} ]] && command -v cmd.exe >/dev/null; then
+if [[ ${LETSCODE_CLI_NO_PANES:-0} != 1 && -n ${WSL_DISTRO_NAME:-} && -z ${SSH_CONNECTION:-} ]] && command -v cmd.exe >/dev/null; then
   user=$(id -un)
   if [[ $bin_dir =~ ^/[a-zA-Z0-9_./\ -]+$ && $user =~ ^[a-zA-Z0-9_.-]+$ && $WSL_DISTRO_NAME =~ ^[a-zA-Z0-9_.\ -]+$ ]]; then
     in_wsl=(wsl.exe -d "$WSL_DISTRO_NAME" -u "$user" --exec)
     side_profile='{ec148e17-6952-41a3-832b-d903355a0a9c}'
-    if [[ ${CCODE_WT_PROFILE:-0} != 1 ]]; then
-      new_window="ccode-$$-$RANDOM"
+    if [[ ${LETSCODE_CLI_WT_PROFILE:-0} != 1 ]]; then
+      new_window="letscode-cli-$$-$RANDOM"
       # cmd.exe and wt both parse command-line punctuation. Transfer the exact
       # arguments as data, including empty strings, quotes, and semicolons.
       router=router-on
       if [[ ${LETSCODE_NO_ROUTER:-0} == 1 ]]; then router=router-off; fi
-      payload=$(printf '%s\0' "$PWD" "${CCODE_NO_BOOT:-}" "$router" "$@" | base64 -w0)
+      payload=$(printf '%s\0' "$PWD" "${LETSCODE_CLI_NO_BOOT:-}" "$router" "$@" | base64 -w0)
       if (( ${#payload} < 7000 )) && windows_terminal -w "$new_window" --maximized new-tab -p Codex \
-        "${in_wsl[@]}" /bin/bash -li "$bin_dir/letscode" --ccode-window "$new_window" "$payload"; then
+        "${in_wsl[@]}" /bin/bash -li "$bin_dir/letscode" --letscode-cli-window "$new_window" "$payload"; then
         exit 0
       fi
       echo "Could not open the Codex window. Continuing in this terminal." >&2
     fi
-    if [[ ${CCODE_WT_PROFILE:-0} == 1 || -n ${WT_SESSION:-} ]]; then
+    if [[ ${LETSCODE_CLI_WT_PROFILE:-0} == 1 || -n ${WT_SESSION:-} ]]; then
       shell_dir=$(printf '%s\0' "$PWD" | base64 -w0)
       panes=(split-pane -V --size 0.3 -p "$side_profile"
-        "${in_wsl[@]}" /bin/bash -li "$bin_dir/ccode" --ccode-terminal "$shell_dir")
+        "${in_wsl[@]}" /bin/bash -li "$bin_dir/letscode-cli" --letscode-cli-terminal "$shell_dir")
       open_hud=false
-      if [[ ${CCODE_NO_HUD:-0} != 1 && -x $hud ]]; then
+      if [[ ${LETSCODE_CLI_NO_HUD:-0} != 1 && -x $hud ]]; then
         open_hud=true
         panes+=(';' split-pane -H --size 0.5 -p "$side_profile" "${in_wsl[@]}" "$hud" "$$")
       fi
@@ -93,7 +93,7 @@ if [[ ${CCODE_NO_PANES:-0} != 1 && -n ${WSL_DISTRO_NAME:-} && -z ${SSH_CONNECTIO
     echo "Could not start the Codex window with this installation path or WSL identity." >&2
   fi
 fi
-"$bin_dir/ccode-boot"
+"$bin_dir/letscode-cli-boot"
 if [[ ${LETSCODE_NO_ROUTER:-0} == 1 ]]; then
   exec codex "${sidebar_args[@]}" "$@"
 fi

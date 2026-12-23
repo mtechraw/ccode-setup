@@ -6,20 +6,21 @@ import re
 import time
 import unicodedata
 
+# Use palette slots 7 and 0 for normal text and its background so the terminal theme applies.
 # xterm 256 foreground, background, eight-colour fallback.
 INK = {
-    "plain": (255, 16, 7),
-    "dim": (245, 16, 7),
-    "rule": (240, 16, 7),
-    "blue": (75, 16, 4),
-    "purple": (141, 16, 5),
-    "title": (51, 16, 6),
-    "good": (114, 16, 2),
-    "bad": (203, 16, 1),
-    "warn": (222, 16, 3),
+    "plain": (7, 0, 7),
+    "dim": (245, 0, 7),
+    "rule": (240, 0, 7),
+    "blue": (75, 0, 4),
+    "purple": (141, 0, 5),
+    "title": (51, 0, 6),
+    "good": (114, 0, 2),
+    "bad": (203, 0, 1),
+    "warn": (222, 0, 3),
     "add": (229, 22, 2),
     "del": (229, 52, 1),
-    "code": (229, 16, 3),
+    "code": (229, 0, 3),
 }
 BOLD = {"blue", "purple", "title", "warn"}
 for base in ("add", "del", "code"):

@@ -1,39 +1,39 @@
 #!/usr/bin/env bash
 # What `letscode claude` runs. Starts Claude Code as a workspace: the chat on the left, a terminal and the list of working models on the right.
-# On Windows Terminal this opens a new maximized window. Elsewhere, or with CCODE_NO_PANES=1, it runs in this tab.
-# The ccode-hud plugin (model choice, helpers, /hud) is on only when CCODE_HUD=1, so plain `claude` stays as usual.
-# Arguments are passed on to claude. Skip the boot screen with any key or CCODE_NO_BOOT=1.
+# On Windows Terminal this opens a new maximized window. Elsewhere, or with LETSCODE_CLI_NO_PANES=1, it runs in this tab.
+# The letscode-cli-hud plugin (model choice, helpers, /hud) is on only when LETSCODE_CLI_HUD=1, so plain `claude` stays as usual.
+# Arguments are passed on to claude. Skip the boot screen with any key or LETSCODE_CLI_NO_BOOT=1.
 self="$(realpath "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")" # older macOS has no realpath
 bin_dir="$(cd "$(dirname "$self")" && pwd)"
-run_id_format='^ccode-[0-9]+-[0-9]+$'
+run_id_format='^letscode-cli-[0-9]+-[0-9]+$'
 
 # ---- second starts, inside the panes that this script opened
 
-if [[ ${1:-} == --ccode-terminal && $# == 2 ]]; then
+if [[ ${1:-} == --letscode-cli-terminal && $# == 2 ]]; then
   mapfile -d '' -t launch < <(printf '%s' "$2" | base64 --decode)
   cd -- "${launch[0]}" || cd
   exec "${SHELL:-/bin/bash}" -l
 fi
 
 run_id=
-if [[ ${1:-} == --ccode-window && ${2:-} =~ $run_id_format && $# == 3 ]]; then
+if [[ ${1:-} == --letscode-cli-window && ${2:-} =~ $run_id_format && $# == 3 ]]; then
   run_id=$2
   window=$2
-  # Folder, CCODE_NO_BOOT, then the arguments, each ended by a NUL.
+  # Folder, LETSCODE_CLI_NO_BOOT, then the arguments, each ended by a NUL.
   mapfile -d '' -t launch < <(printf '%s' "$3" | base64 --decode)
   cd -- "${launch[0]}" || exit 1
-  if [[ -n ${launch[1]} ]]; then export CCODE_NO_BOOT=${launch[1]}; fi
+  if [[ -n ${launch[1]} ]]; then export LETSCODE_CLI_NO_BOOT=${launch[1]}; fi
   set -- "${launch[@]:2}"
-elif [[ ${CCODE_WT_PROFILE:-0} == 1 ]]; then
-  run_id="ccode-$$-$RANDOM"
+elif [[ ${LETSCODE_CLI_WT_PROFILE:-0} == 1 ]]; then
+  run_id="letscode-cli-$$-$RANDOM"
   window=0 # the "Claude Code" profile: this window
 fi
-unset CCODE_WT_PROFILE
+unset LETSCODE_CLI_WT_PROFILE
 
 # ---- batch use stays plain claude
 
 plain_claude() {
-  unset CCODE_HUD CCODE_RUN_ID CCODE_COLS CCODE_FORCED_MODEL # set when this runs inside a ccode chat
+  unset LETSCODE_CLI_HUD LETSCODE_CLI_RUN_ID LETSCODE_CLI_COLS LETSCODE_CLI_FORCED_MODEL # set when this runs inside a letscode-cli chat
   exec claude "$@"
 }
 if [[ ! -t 0 || ! -t 1 ]]; then plain_claude "$@"; fi
@@ -42,11 +42,13 @@ case "${1:-}" in
     plain_claude "$@" ;;
 esac
 forced_model=
+unset LETSCODE_CLI_FIXED_EFFORT
 previous=
 for arg in "$@"; do
   case "$arg" in
     --) break ;;
     -p|-cp|-pc|--print|-h|--help|-v|--version|--bg|--background|--cloud|--cloud=*) plain_claude "$@" ;;
+    --effort|--effort=*) export LETSCODE_CLI_FIXED_EFFORT=1 ;;
     --model=*) forced_model=${arg#--model=} ;;
   esac
   if [[ $previous == --model ]]; then forced_model=$arg; fi
@@ -58,8 +60,8 @@ done
 # Windows Terminal owns the panes. Everything that goes through cmd.exe is a plain name, a number or base64.
 user=$(id -un)
 can_open=false
-if [[ ${CCODE_NO_PANES:-0} != 1 ]]; then
-  if [[ -n ${WSL_DISTRO_NAME:-} && -z ${SSH_CONNECTION:-} && -x $bin_dir/ccode-models ]] && command -v cmd.exe >/dev/null &&
+if [[ ${LETSCODE_CLI_NO_PANES:-0} != 1 ]]; then
+  if [[ -n ${WSL_DISTRO_NAME:-} && -z ${SSH_CONNECTION:-} && -x $bin_dir/letscode-cli-models ]] && command -v cmd.exe >/dev/null &&
     [[ $bin_dir =~ ^/[a-zA-Z0-9_./-]+$ && $user =~ ^[a-zA-Z0-9_.-]+$ && $WSL_DISTRO_NAME =~ ^[a-zA-Z0-9_.-]+$ ]]; then
     can_open=true
   else
@@ -71,12 +73,12 @@ side_profile='{6f0a2c1e-7d43-4b58-9a86-2f1c5e0b7a94}'
 in_wsl=(wsl.exe -d "${WSL_DISTRO_NAME:-}" -u "$user" --exec)
 
 if $can_open && [[ -z $run_id ]]; then
-  new_window="ccode-$$-$RANDOM"
-  payload=$(printf '%s\0' "$PWD" "${CCODE_NO_BOOT:-}" "$@" | base64 -w0)
+  new_window="letscode-cli-$$-$RANDOM"
+  payload=$(printf '%s\0' "$PWD" "${LETSCODE_CLI_NO_BOOT:-}" "$@" | base64 -w0)
   if (( ${#payload} >= 7000 )); then
     echo "letscode: the arguments are too long for a new window, so this runs without side panes." >&2
   elif windows_terminal -w "$new_window" --maximized new-tab -p "$side_profile" --title Claude \
-    "${in_wsl[@]}" /bin/bash -li "$bin_dir/ccode" --ccode-window "$new_window" "$payload"; then
+    "${in_wsl[@]}" /bin/bash -li "$bin_dir/letscode-cli" --letscode-cli-window "$new_window" "$payload"; then
     exit 0
   else
     echo "letscode: could not open a new window, so this runs without side panes." >&2
@@ -84,8 +86,8 @@ if $can_open && [[ -z $run_id ]]; then
 elif $can_open; then
   # exec keeps this process ID, so the list can tell when claude has ended.
   if ! windows_terminal -w "$window" split-pane -V --size 0.3 -p "$side_profile" \
-    "${in_wsl[@]}" /bin/bash -li "$bin_dir/ccode" --ccode-terminal "$(printf '%s\0' "$PWD" | base64 -w0)" ';' \
-    split-pane -H --size 0.5 -p "$side_profile" "${in_wsl[@]}" "$bin_dir/ccode-models" "$run_id" "$$" ';' move-focus left; then
+    "${in_wsl[@]}" /bin/bash -li "$bin_dir/letscode-cli" --letscode-cli-terminal "$(printf '%s\0' "$PWD" | base64 -w0)" ';' \
+    split-pane -H --size 0.5 -p "$side_profile" "${in_wsl[@]}" "$bin_dir/letscode-cli-models" "$run_id" "$$" ';' move-focus left; then
     echo "letscode: could not split the window, so this runs without side panes." >&2
     run_id=
   fi
@@ -93,7 +95,7 @@ else
   run_id=
 fi
 
-"$bin_dir/ccode-boot" 2>/dev/null
-if [[ -n $run_id ]]; then export CCODE_RUN_ID=$run_id; else unset CCODE_RUN_ID; fi
-if [[ -n $forced_model ]]; then export CCODE_FORCED_MODEL=$forced_model; else unset CCODE_FORCED_MODEL; fi
-CCODE_COLS=$(tput cols) CCODE_HUD=1 CLAUDE_CODE_NO_FLICKER=1 exec claude "$@"
+"$bin_dir/letscode-cli-boot" 2>/dev/null
+if [[ -n $run_id ]]; then export LETSCODE_CLI_RUN_ID=$run_id; else unset LETSCODE_CLI_RUN_ID; fi
+if [[ -n $forced_model ]]; then export LETSCODE_CLI_FORCED_MODEL=$forced_model; else unset LETSCODE_CLI_FORCED_MODEL; fi
+LETSCODE_CLI_COLS=$(tput cols) LETSCODE_CLI_HUD=1 CLAUDE_CODE_NO_FLICKER=1 exec claude "$@"

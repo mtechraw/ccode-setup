@@ -1,6 +1,6 @@
 {
   "extraKnownMarketplaces": {
-    "ccode-setup": {
+    "letscode-cli": {
       "source": { "source": "github", "repo": "mtechraw/letscode-cli" }
     },
     "addy-agent-skills": {
@@ -8,8 +8,8 @@
     }
   },
   "enabledPlugins": {
-    "engineering-mentor@ccode-setup": true,
-    "ccode-hud@ccode-setup": true,
+    "engineering-mentor@letscode-cli": true,
+    "letscode-cli-hud@letscode-cli": true,
     "agent-skills@addy-agent-skills": true,
     "superpowers@anthropic-plugin-directory": true
   }

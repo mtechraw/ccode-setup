@@ -67,9 +67,9 @@ test('orders this session\'s skills and tools by use, unused left out', () => {
   expect(byFrequency({})).toEqual([])
 })
 
-for (const isCcode of [true, false]) {
-  test(`panel is ${isCcode ? 'shown' : 'hidden'} when CCODE_HUD is ${isCcode ? 'set' : 'unset'}`, async ($, on) => {
-    mock.env(on, isCcode ? { CCODE_HUD: '1' } : {})
+for (const isLetscodeCli of [true, false]) {
+  test(`panel is ${isLetscodeCli ? 'shown' : 'hidden'} when LETSCODE_CLI_HUD is ${isLetscodeCli ? 'set' : 'unset'}`, async ($, on) => {
+    mock.env(on, isLetscodeCli ? { LETSCODE_CLI_HUD: '1' } : {})
     mock.store(on, { 'usage-counts': { tools: { Bash: 12, Read: 4 }, skills: { simplify: 2 } } })
     mock.clock(on, { now: new Date(2026, 0, 1, 9, 0, 0).getTime() })
     on('tool.list', () => ({ value: [{ name: 'Read', description: '', mcp: false }, { name: 'Bash', description: '', mcp: false }] }))
@@ -89,9 +89,9 @@ for (const isCcode of [true, false]) {
     })
 
     await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-    const ui = await $.ui.mount({ plugin: 'ccode-hud', surface: 'terminal', component: 'Pane', requestId: 'ccode-hud', props: PROPS })
+    const ui = await $.ui.mount({ plugin: 'letscode-cli-hud', surface: 'terminal', component: 'Pane', requestId: 'letscode-cli-hud', props: PROPS })
 
-    if (!isCcode) {
+    if (!isLetscodeCli) {
       expect(await ui.find({ text: 'claude-opus-5-5' })).toBeUndefined()
       expect(await ui.find({ text: 'loading…' })).toBeDefined()
       return
@@ -157,11 +157,11 @@ for (const isCcode of [true, false]) {
 }
 
 test('the dashboard stays closed until /hud, which opens and closes it', async ($, on) => {
-  const e = engine($, on, { env: { CCODE_COLS: '150' } })
+  const e = engine($, on, { env: { LETSCODE_CLI_COLS: '150' } })
   await e.start()
   expect(e.world.panes).toEqual([])
   await $.command.run({ command: 'hud', args: '' } as any)
-  expect(e.world.panes).toEqual([{ id: 'ccode-hud', columns: 60 }])
+  expect(e.world.panes).toEqual([{ id: 'letscode-cli-hud', columns: 60 }])
   await $.command.run({ command: 'hud', args: '' } as any)
   expect(e.world.panes).toEqual([])
 })
@@ -170,7 +170,7 @@ test('the dashboard names the model that answered, not the /model setting', asyn
   const e = engine($, on)
   await e.start()
   await e.ask('hi')
-  const ui = await $.ui.mount({ plugin: 'ccode-hud', surface: 'terminal', component: 'Pane', requestId: 'ccode-hud', props: PROPS })
+  const ui = await $.ui.mount({ plugin: 'letscode-cli-hud', surface: 'terminal', component: 'Pane', requestId: 'letscode-cli-hud', props: PROPS })
   expect(await ui.find({ text: 'claude-haiku-5-5' })).toBeDefined()
   expect(await ui.find({ text: 'claude-opus-5-6' })).toBeUndefined()
 })

@@ -4,15 +4,27 @@
 The installer runs in a temporary home folder, with a stand-in for claude that records how it was called.
 """
 import os
+from pathlib import Path
+import runpy
+from unittest.mock import Mock, patch
 import subprocess
 import tempfile
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
-OWN = ["engineering-mentor@ccode-setup", "ccode-hud@ccode-setup"]
+OWN = ["engineering-mentor@letscode-cli", "letscode-cli-hud@letscode-cli"]
 SKILLS = ["agent-skills@addy-agent-skills", "superpowers@anthropic-plugin-directory"]
 STAND_IN = """#!/bin/sh
 echo "$*" >> "$HOME/calls"
+case "$*" in
+  "plugin marketplace add "*) touch "$HOME/registered" ;;
+  "plugin marketplace list --json")
+    if [ -f "$HOME/registered" ]; then
+      echo '[{"name":"letscode-cli","source":"github","repo":"mtechraw/letscode-cli"}]'
+    else
+      echo '[]'
+    fi ;;
+esac
 case "$*" in *"$FAIL_ON"*) [ -n "$FAIL_ON" ] && exit 1 ;; esac
 exit 0
 """
@@ -50,6 +62,29 @@ class Install(unittest.TestCase):
     def installed(self, calls):
         return [c.split()[-1] for c in calls if c.startswith("plugin install ")]
 
+    def test_renamed_checkout_registers_a_fresh_source_before_disabling_duplicates(self):
+        module = runpy.run_path(os.path.join(REPO, "extras", "marketplace.py"))
+        register = module["register"]
+        old = {"name": "previous-name", "source": "directory", "path": REPO}
+        with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, HOME=home):
+            alias = Path(home) / ".local/share/letscode/marketplace"
+            current = dict(old, name="letscode-cli", path=str(alias))
+            cli = Mock()
+            entries = Mock(side_effect=[[old], [old, current], [old, current], [old, current]])
+            with patch.dict(register.__globals__, entries=entries, claude=cli):
+                register(False)
+                register(False)
+                self.assertEqual(alias.resolve(), Path(REPO))
+                cli.assert_called_once_with("marketplace", "add", str(alias))
+                cli.return_value.stdout = """[
+                  {"id":"previous-hud@previous-name","scope":"user","enabled":true},
+                  {"id":"letscode-cli-hud@letscode-cli","scope":"user","enabled":true},
+                  {"id":"engineering-mentor@previous-name","scope":"user","enabled":true}
+                ]"""
+                module["retire_duplicates"]()
+                cli.assert_called_with("disable", "previous-hud@previous-name", "--scope", "user")
+                self.assertEqual(cli.call_count, 3)
+
     def test_adds_the_coding_skills(self):
         calls, _ = self.install()
         self.assertIn("plugin marketplace add mtechraw/letscode-cli --sparse .claude-plugin plugins", calls)
@@ -75,11 +110,11 @@ class Install(unittest.TestCase):
         self.assertEqual(sorted(self.commands), ["letscode"])
 
     def test_old_commands_are_removed_but_not_somebody_elses(self):
-        old = {"ccode": "#!/bin/sh\nCCODE_HUD=1 exec claude\n", "ccode-boot": "# CCODE_NO_BOOT\n", "ccode-models": "# ccode-hud\n", "letscode-hud": "# a letscode pane\n"}
+        old = {"letscode-cli": "#!/bin/sh\nLETSCODE_CLI_HUD=1 exec claude\n", "letscode-cli-boot": "# LETSCODE_CLI_NO_BOOT\n", "letscode-cli-models": "# letscode-cli-hud\n", "letscode-hud": "# a letscode pane\n"}
         self.install(before=old)
         self.assertEqual(sorted(self.commands), ["letscode"])
-        self.install(before={"ccode": "#!/bin/sh\ncodex # my own tool\n"})
-        self.assertIn("my own tool", self.commands["ccode"])
+        self.install(before={"letscode-cli": "#!/bin/sh\ncodex # my own tool\n"})
+        self.assertIn("my own tool", self.commands["letscode-cli"])
 
 
 if __name__ == "__main__":

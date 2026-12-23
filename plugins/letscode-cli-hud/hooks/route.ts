@@ -6,7 +6,14 @@ export const LABELS = ['small', 'small-or-normal', 'normal', 'normal-or-complex'
 export type Label = (typeof LABELS)[number]
 
 /** A null tier leaves the session's own model in place. */
-export type Choice = { tier: Tier | null; reason: string }
+export type Effort = 'low' | 'medium' | 'high'
+export type Choice = { tier: Tier | null; reason: string; effort?: Effort }
+
+export function effortFor(label: Label | undefined): Effort {
+  if (label === 'small') return 'low'
+  if (label === 'small-or-normal' || label === 'normal') return 'medium'
+  return 'high'
+}
 
 export type RouteInput = {
   text: string

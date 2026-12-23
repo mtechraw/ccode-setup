@@ -1,6 +1,6 @@
 {
-  "name": "ccode-hud",
-  "version": "0.6.0",
+  "name": "letscode-cli-hud",
+  "version": "0.7.0",
   "description": "Claude Code model routing, seven helper roles, configurable concurrency and live session data for the letscode task board and /hud",
   "author": {
     "name": "Mukesh Rawat"

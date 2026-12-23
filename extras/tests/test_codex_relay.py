@@ -72,7 +72,7 @@ class Socket(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as folder:
             launcher = Path(folder) / "letscode"
             shutil.copy(EXTRAS / "letscode", launcher)
-            for name in ("ccode-boot", "codex"):
+            for name in ("letscode-cli-boot", "codex"):
                 cmd = Path(folder) / name
                 cmd.write_text("#!/bin/sh\n" + ('echo "plain $*"' if name == "codex" else "exit 0"))
                 cmd.chmod(0o755)
@@ -103,7 +103,7 @@ esac
             self.addCleanup(os.close, slave)
             result = subprocess.run([EXTRAS/"letscode", "codex", "hello"], stdin=slave, stdout=slave,
                                     stderr=subprocess.PIPE, timeout=4,
-                                    env=dict(PATH=folder+":/bin:/usr/bin", CCODE_NO_BOOT="1", HOME=folder))
+                                    env=dict(PATH=folder+":/bin:/usr/bin", LETSCODE_CLI_NO_BOOT="1", HOME=folder))
             self.assertEqual(len(result.stderr.splitlines()), 1)
             self.assertIn(b"normal Codex", result.stderr)
             self.assertEqual(os.read(master, 500).strip(), b"plain hello")
@@ -128,7 +128,7 @@ esac
             self.addCleanup(os.close, slave)
             result = subprocess.run([EXTRAS/"letscode", "codex", *args], stdin=slave, stdout=slave,
                                     stderr=subprocess.PIPE, timeout=20,
-                                    env=dict(PATH=folder+":/bin:/usr/bin", CCODE_NO_BOOT="1", HOME=folder))
+                                    env=dict(PATH=folder+":/bin:/usr/bin", LETSCODE_CLI_NO_BOOT="1", HOME=folder))
             calls = (Path(folder) / "calls").read_text().splitlines()
             return result, [c for c in calls if not c.startswith("app-server")]
 

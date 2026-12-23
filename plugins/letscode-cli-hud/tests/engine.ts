@@ -2,12 +2,12 @@ import { mock } from 'claude-code/testing'
 
 export const OPUS = 'claude-opus-5-6'
 const ANSWERS: Record<string, string> = { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-6', opus: OPUS }
-export const ESCALATE = 'mcp__ccode-hud__escalate'
+export const ESCALATE = 'mcp__letscode-cli-hud__escalate'
 export const HOUR = 3_600_000
 export const ROW = { role: 'user', text: 'hi', toolUses: [] }
 
 type World = {
-  sent: { model: string; agentId?: string }[]
+  sent: { model: string; effort?: string; agentId?: string }[]
   ratings: string[]
   label: string | null
   model: string
@@ -34,7 +34,7 @@ export function engine($: any, on: any, options: { env?: Record<string, string>;
     sent: [], ratings: [], label: 'small', model: options.model ?? OPUS, sessionId: 's1', files: new Set(), written: new Map(), fileCalls: [], isDiskFull: false, panes: [], rateLimits: [], tokens: 10_000,
     unavailable: new Set(), lastAnswer: '', registered: [], agents: [], clock,
   }
-  mock.env(on, { CCODE_HUD: '1', HOME: '/home/m', ...options.env })
+  mock.env(on, { LETSCODE_CLI_HUD: '1', HOME: '/home/m', ...options.env })
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   on('session.model', () => ({ value: world.model }))
   on('session.id', () => ({ value: world.sessionId }))
@@ -67,10 +67,10 @@ export function engine($: any, on: any, options: { env?: Record<string, string>;
   on('ui.panes', () => ({ value: world.panes }))
   on('command.register', (_: any, e: any) => ({ value: { command: e.name } }))
   on('command.run', () => ({ text: 'engine' }))
-  on('tool.register', (_: any, e: any) => ({ value: { tool: `mcp__ccode-hud__${e.name}` } }))
+  on('tool.register', (_: any, e: any) => ({ value: { tool: `mcp__letscode-cli-hud__${e.name}` } }))
   on('agent.register', (_: any, e: any) => {
     world.registered.push({ name: e.name, model: e.model, isolation: e.isolation, tools: e.tools })
-    return { value: { agent: `ccode-hud:${e.name}` } }
+    return { value: { agent: `letscode-cli-hud:${e.name}` } }
   })
   on('agent.list', () => ({ value: world.agents }))
   on('agent.spawn', async (_: any, e: any) => {
@@ -95,7 +95,7 @@ export function engine($: any, on: any, options: { env?: Record<string, string>;
   })
   on('turn.step', async function* (_: any, e: any) {
     if (world.unavailable.has('slow')) yield { kind: 'text', index: 0, text: 'x' }
-    world.sent.push({ model: e.model, ...(e.agentId ? { agentId: e.agentId } : {}) })
+    world.sent.push({ model: e.model, effort: e.effort, ...(e.agentId ? { agentId: e.agentId } : {}) })
     const isDown = world.unavailable.has(e.model)
     return {
       turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: isDown ? null : 'end_turn',

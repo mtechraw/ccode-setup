@@ -41,7 +41,7 @@ The gate hook (`hooks/mentor-gate.py` in the engineering-mentor plugin, or the d
 - Explain what was blocked and why, show the header, and resume at the earliest state that cannot be verified.
 
 ## Uninstall
-1. Uninstall the plugin (`/plugin uninstall engineering-mentor@ccode-setup`), or remove your own hook entries from `~/.claude/settings.json`.
+1. Uninstall the plugin (`/plugin uninstall engineering-mentor@letscode-cli`), or remove your own hook entries from `~/.claude/settings.json`.
 2. Remove the `Read(...engineering-mentor/**)` rule from `~/.claude/settings.json`.
 3. Delete `~/.claude/mentor-state/`.
 4. Remove any mentor section from `~/.claude/CLAUDE.md`.

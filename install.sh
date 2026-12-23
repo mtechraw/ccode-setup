@@ -276,7 +276,7 @@ step "Done"
 echo "    Restart your terminal, then run:  ccode"
 echo "    Close ccode windows that are already open; they keep the old plugin until then."
 if ! $skip_codex; then
-  echo "    For Codex run:  letscode"
+  echo "    Or use one command for both:  letscode claude  or  letscode codex"
   echo "    To reopen a saved conversation:  letscode resume --all"
   if $is_wsl; then echo "    letscode opens the Codex window and its project sidebar."; fi
   if $codex_mentor; then

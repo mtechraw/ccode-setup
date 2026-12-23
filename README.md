@@ -21,7 +21,7 @@ Both `ccode` (Claude Code) and `letscode` (Codex) open with a centered, rotating
 - **Coding skills, ready to use**: code review, debugging, testing, security checks and more. See [Built-in skills](#built-in-skills).
 - **A dashboard** (`/hud`) with metrics, files, commands and history.
 - **An engineering mentor** (`/engineering-mentor`) that makes sure you understand a change before Claude writes it. See [docs/mentor.md](docs/mentor.md).
-- **Codex support** through the `letscode` launcher. See [docs/codex.md](docs/codex.md).
+- **One command for both tools**: `letscode claude` opens Claude Code and `letscode codex` opens Codex. See [docs/codex.md](docs/codex.md).
 
 The model choice, helpers and dashboard only work in sessions you start with `ccode`. Plain `claude` keeps its own models and look.
 
@@ -180,6 +180,13 @@ To offer the plugins to everyone who opens a shared project, merge [`extras/team
 ## Usage
 
 ```bash
+letscode claude            # open the Claude Code workspace (same as ccode)
+letscode codex             # open Codex (same as letscode)
+```
+
+Options go after the name, for example `letscode claude --resume` or `letscode codex resume --last`. The short form for Claude Code is `ccode`:
+
+```bash
 ccode                      # start in the current folder
 ccode "fix the login bug"  # start with a question
 ccode --resume             # any claude option works
@@ -298,6 +305,7 @@ Run the tests:
 claude plugin test plugins/ccode-hud
 python3 -I extras/tests/test_ccode.py
 python3 -I extras/tests/test_boot.py
+python3 -I extras/tests/test_letscode.py
 python3 -I extras/tests/test_ccode_models.py
 python3 -I extras/tests/test_install.py
 python3 -I plugins/engineering-mentor/tests/test_mentor_gate.py

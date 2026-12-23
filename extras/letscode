@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# `letscode claude` opens the Claude Code workspace (ccode); `letscode codex`, or just `letscode`, opens Codex.
+# Everything after that name is passed on.
+self="$(realpath "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")" # older macOS has no realpath
+bin_dir="$(cd "$(dirname "$self")" && pwd)"
+
 # Restore the calling shell's directory and arguments inside the themed window.
 if [[ ${1:-} == --ccode-window && ${2:-} =~ ^ccode-[0-9]+-[0-9]+$ && $# == 3 ]]; then
   window=$2
@@ -7,6 +12,12 @@ if [[ ${1:-} == --ccode-window && ${2:-} =~ ^ccode-[0-9]+-[0-9]+$ && $# == 3 ]];
   if [[ -n ${launch[1]} ]]; then export CCODE_NO_BOOT=${launch[1]}; fi
   set -- "${launch[@]:2}"
   CCODE_WT_PROFILE=1
+else
+  # Only what was typed names the tool: inside the new window, the arguments are already Codex's own.
+  case "${1:-}" in
+    claude) shift; exec "$bin_dir/ccode" "$@" ;;
+    codex) shift ;;
+  esac
 fi
 
 # Keep batch commands and redirected input/output usable as plain Codex.
@@ -18,8 +29,6 @@ esac
 
 # Windows Terminal owns both panes. Pass only simple identifiers through cmd.exe.
 sidebar_args=()
-self="$(realpath "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")" # older macOS has no realpath
-bin_dir="$(cd "$(dirname "$self")" && pwd)"
 hud="$bin_dir/letscode-hud"
 if [[ -n ${WSL_DISTRO_NAME:-} && -z ${SSH_CONNECTION:-} ]] && command -v cmd.exe >/dev/null; then
   user=$(id -un)

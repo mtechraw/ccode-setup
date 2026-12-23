@@ -6,6 +6,8 @@
 
 `letscode` shows the rotating **aicode by mukesh** logo for two seconds (press any key to skip or set `CCODE_NO_BOOT=1`) and starts `codex`. Arguments are passed on, for example `letscode resume --last`.
 
+`letscode codex` does the same, and `letscode claude` opens the Claude Code workspace (`ccode`) instead. To ask Codex a question that is only the word "claude", type `letscode codex claude`.
+
 On WSL with Windows Terminal it opens its own window in the same folder, with a sidebar on the right:
 
 - Click the sidebar and press **1–5** for Overview, Metrics, Files, Commands and History. The arrow keys and Page Up/Down scroll.

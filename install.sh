@@ -3,8 +3,9 @@
 # a 5-second boot screen, FiraCode Nerd Font, and (on WSL) a "Claude Code" Windows Terminal profile with white text on black,
 # also applied to your WSL distro's own profile. On Windows Terminal, ccode opens a window with a terminal and a model list beside the chat.
 # For Codex: the `letscode` launcher (same boot screen) and the engineering-mentor skill, rules and gate hook.
-# Safe to re-run. Usage: ./install.sh [--local] [--skip-plugins] [--skip-codex]
+# Safe to re-run. Usage: ./install.sh [--local] [--skip-skills] [--skip-plugins] [--skip-codex]
 #   --local         use this folder as the plugin marketplace instead of github.com/mtechraw/ccode-setup, also if that is already added
+#   --skip-skills   don't add the coding skill packs (agent-skills, superpowers)
 #   --skip-plugins  only install the launchers, font and terminal profiles
 #   --skip-codex    leave Codex alone (no letscode, no Codex mentor)
 set -euo pipefail
@@ -19,12 +20,14 @@ GIF_NAME="ai-chip-flow.gif"
 use_local=false
 skip_plugins=false
 skip_codex=false
+skip_skills=false
 for arg in "$@"; do
   case "$arg" in
     --local) use_local=true ;;
     --skip-plugins) skip_plugins=true ;;
+    --skip-skills) skip_skills=true ;;
     --skip-codex) skip_codex=true ;;
-    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
     *) echo "Unknown option: $arg" >&2; exit 1 ;;
   esac
 done
@@ -64,6 +67,20 @@ if ! $skip_plugins; then
     claude plugin install "$p@$MARKETPLACE" && ok "installed $p" || warn "could not install $p (already installed?)"
     # An installed plugin keeps its version until it is updated, and the launcher needs the matching one.
     claude plugin update "$p@$MARKETPLACE" >/dev/null 2>&1 || warn "could not update $p; run: claude plugin update $p@$MARKETPLACE"
+  done
+fi
+
+# ---------------------------------------------------------------- coding skills
+# Review, debugging, testing, security and more, from their own projects, so they stay up to date there.
+if ! $skip_plugins && ! $skip_skills; then
+  step "Coding skills"
+  claude plugin marketplace add addyosmani/agent-skills >/dev/null 2>&1 || true
+  for p in agent-skills@addy-agent-skills superpowers@anthropic-plugin-directory; do
+    if claude plugin install "$p" >/dev/null 2>&1; then
+      ok "installed ${p%@*}"
+    else
+      warn "could not install ${p%@*}; try later: claude plugin install $p"
+    fi
   done
 fi
 

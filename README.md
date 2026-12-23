@@ -18,11 +18,12 @@
 - **Automatic model choice.** Quick questions go to Haiku, everyday coding to Sonnet, and complex or new work to Opus.
 - **Parallel helpers.** Up to three subagents work at the same time on independent parts of a task.
 - **A three-part window** on Windows Terminal: the chat, a normal terminal, and a live list of the models at work.
+- **Coding skills, ready to use**: code review, debugging, testing, security checks and more. See [Built-in skills](#built-in-skills).
 - **A dashboard** (`/hud`) with metrics, files, commands and history.
 - **An engineering mentor** (`/engineering-mentor`) that makes sure you understand a change before Claude writes it. See [docs/mentor.md](docs/mentor.md).
 - **Codex support** through the `letscode` launcher. See [docs/codex.md](docs/codex.md).
 
-Plain `claude` keeps its own models and look. The model choice, helpers and dashboard only work in sessions you start with `ccode`.
+The model choice, helpers and dashboard only work in sessions you start with `ccode`. Plain `claude` keeps its own models and look.
 
 ```
 ┌──────────────────────────────┬───────────────────────┐
@@ -145,6 +146,7 @@ ccode runs inside WSL and opens its window in Windows Terminal.
 | Change | Where |
 |---|---|
 | Adds this repository as a plugin marketplace and installs both plugins | Claude Code's user settings |
+| Installs the [agent-skills](https://github.com/addyosmani/agent-skills) and superpowers skill packs | Claude Code's user settings; they also work in plain `claude` |
 | Adds one read-only permission for the mentor's own files | `~/.claude/settings.json` (backup: `settings.json.bak-ccode`) |
 | Installs `ccode`, `ccode-boot`, `ccode-models`, `letscode`, `letscode-hud` | `~/.local/bin` (an existing `ccode` or `letscode` is saved as `.bak`) |
 | Installs FiraCode Nerd Font | your user fonts; no administrator rights needed |
@@ -156,6 +158,7 @@ You can run it again safely. Options:
 | Option | Effect |
 |---|---|
 | `--skip-codex` | Leaves Codex alone |
+| `--skip-skills` | Doesn't install the two skill packs |
 | `--skip-plugins` | Installs only the launchers, font and Terminal profiles |
 | `--local` | Loads the plugins from the cloned folder instead of GitHub |
 
@@ -211,6 +214,25 @@ Your folder and arguments carry over to the new window. Environment variables se
 | `CCODE_NO_BOOT=1` | Skips the boot screen (any key also skips it) |
 | `CCODE_BOOT_GIF=<file>` | Plays your own GIF |
 
+## Built-in skills
+
+Claude uses these by itself when they fit the task. You can also type the command.
+
+| To | Type | Comes from |
+|---|---|---|
+| Find bugs in your changes | `/code-review` | Claude Code |
+| Check your changes for security problems | `/security-review` | Claude Code |
+| Clean up changed code | `/simplify` | Claude Code |
+| Review quality, design and performance | `/agent-skills:review` | agent-skills |
+| Find the cause of a bug and fix it | `/agent-skills:debugging-and-error-recovery` | agent-skills |
+| Harden code against attacks | `/agent-skills:security-and-hardening` | agent-skills |
+| Write tests first | `/agent-skills:test` | agent-skills |
+| Plan and build a feature in steps | `/agent-skills:plan`, `/agent-skills:build` | agent-skills |
+| Check that a release is ready | `/agent-skills:ship` | agent-skills |
+| Design, plan and carry out larger work | `/superpowers:brainstorming` | superpowers |
+
+Type `/` in the chat to see all of them. The two packs are independent projects with their own licenses, and they are installed from their own sources. Superpowers asks more questions before it builds something; to turn it off, run `claude plugin disable superpowers@anthropic-plugin-directory`.
+
 ## How models are chosen
 
 Haiku rates each question you type, usually in under a second:
@@ -256,6 +278,9 @@ Then close open `ccode` windows and start `ccode` again. They keep the old versi
 claude plugin uninstall ccode-hud@ccode-setup
 claude plugin uninstall engineering-mentor@ccode-setup
 claude plugin marketplace remove ccode-setup
+# the skill packs, if you don't want to keep them:
+claude plugin uninstall agent-skills@addy-agent-skills
+claude plugin uninstall superpowers@anthropic-plugin-directory
 rm -f ~/.local/bin/ccode ~/.local/bin/ccode-boot ~/.local/bin/ccode-models
 rm -rf ~/.local/state/ccode ~/.local/share/ccode
 ```
@@ -277,12 +302,11 @@ Run the tests:
 claude plugin test plugins/ccode-hud
 python3 -I extras/tests/test_ccode.py
 python3 -I extras/tests/test_ccode_models.py
+python3 -I extras/tests/test_install.py
 python3 -I plugins/engineering-mentor/tests/test_mentor_gate.py
 ```
 
 `./install.sh --local` loads the plugins from your clone, so your edits apply the next time you start `ccode`. Issues and pull requests are welcome.
-
-**Works well with:** [agent-skills](https://github.com/addyosmani/agent-skills) (`/plugin marketplace add addyosmani/agent-skills`, then `/plugin install agent-skills@addy-agent-skills`) and `superpowers` (`/plugin install superpowers@anthropic-plugin-directory`).
 
 There is also an optional status line, which needs Node.js: copy [`extras/statusline.sh`](extras/statusline.sh) to `~/.claude/`, make it executable, and add this to `~/.claude/settings.json`:
 

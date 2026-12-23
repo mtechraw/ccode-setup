@@ -26,9 +26,9 @@ OLD_FILE_S = 7 * 86_400
 
 ESC = "\x1b["
 # The palette of the Codex sidebar (letscode-hud), so both tools look alike.
-WHITE, GREY = "38;2;255;255;255", "38;2;160;160;170"
-BORDER, TITLE = "38;2;95;135;255", "1;38;2;95;255;255"
-GREEN, AMBER = "1;38;2;135;255;135", "1;38;2;255;215;135"
+WHITE, GREY = "38;2;255;255;255", "38;2;145;143;136"
+BORDER, TITLE = "38;2;85;85;80", "1;38;2;117;184;255"
+GREEN, AMBER = "1;38;2;127;213;118", "1;38;2;255;215;135"
 BOLD = "1;" + WHITE
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
 
@@ -103,17 +103,15 @@ def line(width, *parts, right=()):
 
 
 def card(width, title, aside, body, framed=True):
-    """A framed section. `body` is a list of (left parts, right parts)."""
-    if not framed:
-        return [line(width, *left, right=right) for left, right in body]
-    inner = width - 4
-    aside = f" {aside} " if aside and cells(aside) + cells(title) + 8 <= width else ""
-    rule = "─" * (width - 6 - cells(title) - cells(aside))
-    lines = [line(width, ("╭─", BORDER), (f" {title} ", TITLE), (rule, BORDER), (aside, WHITE), ("─╮", BORDER))]
+    """A single coloured heading with a muted count and unboxed data rows."""
+    lines = []
+    if framed:
+        right = [(aside, GREY)] if aside and len(aside) + len(title) + 4 <= width else ()
+        tone = TITLE if title == "MODELS" else "1;38;2;190;154;255"
+        lines.append(line(width, ("● " + title, tone), right=right))
     for left, right in body:
-        lines.append(line(width, ("│ ", BORDER)) + line(inner, *left, right=right or (("", WHITE),)) + line(2, (" │", BORDER)))
-    return lines + [line(width, ("╰" + "─" * (width - 2) + "╯", BORDER))]
-
+        lines.append(line(width, *left, right=right or (("", WHITE),)))
+    return lines
 
 def limit_card(state, width, framed):
     limit = as_dict(state.get("fiveHour"))
@@ -166,7 +164,7 @@ def models_card(rows, tokens, width, show_tasks, framed):
         right = [(amount, WHITE if role else GREY)]
         if width >= 42:  # the dot says it too
             right = [(f"{doing:<7}", GREEN if is_working else GREY), (f"{amount:>6}", right[0][1])]
-        body.append(([("● " if is_working else "○ ", GREEN if is_working else GREY),
+        body.append(([("● " if is_working else "○ ", TITLE if is_working else GREY),
                       (f"{name:<12}", BOLD if role else GREY), (role, WHITE)], right))
         if task and show_tasks:
             body.append(([(f"  {task}", GREY)], ()))
@@ -187,7 +185,7 @@ def render(state, width, now, waited=0, height=None):
     rows = model_rows(state, now)
     is_working = any(row[2] for row in rows)
     status = ("● Working", GREEN) if is_working else ("● Ready", AMBER)
-    header = [line(width, ("◆ Claude  a activity", TITLE), right=[status])]
+    header = [line(width, ("Claude", BOLD), ("   a activity", GREY), right=[status])]
     reason = clean(as_dict(state.get("route")).get("reason", ""))
     reason = "you chose the model" if reason == "you chose it" else reason
     framed = width >= 24
@@ -248,11 +246,20 @@ def main(args):
         tty.setcbreak(sys.stdin.fileno())  # typing here must not scramble the list
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     sys.stdout.write(f"{ESC}?1049h{ESC}?25l{ESC}2J")
+    from board import Preview
+    from terminal_view import ansi
+    preview = Preview()
     shown, started = None, time.time()
     try:
         while is_running(pid):
             cols, rows = shutil.get_terminal_size((40, 20))
-            drawn = (cols, rows, render(load(path), max(1, cols - 1), time.time(), time.time() - started, rows)[:rows])
+            state = load(path)
+            width = max(1, cols - 1)
+            lines = render(state, width, time.time(), time.time() - started, rows)[:rows]
+            changes = preview.rows((state or {}).get("cwd"), width, rows - len(lines) - 1)
+            if changes:
+                lines += ["", *(ansi(row) for row in changes)]
+            drawn = (cols, rows, lines)
             if drawn != shown:
                 shown = drawn
                 sys.stdout.write(f"{ESC}H" + "\r\n".join(f"{text}{ESC}K" for text in drawn[2]) + f"{ESC}J")

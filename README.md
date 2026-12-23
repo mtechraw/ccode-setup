@@ -12,41 +12,52 @@ letscode codex     # open Codex
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20(WSL)%20%7C%20Linux%20%7C%20macOS-informational)
 
-[Install](#install) · [Usage](#usage) · [Task board](#task-board-and-worktrees) · [How models are chosen](#how-models-are-chosen) · [Troubleshooting](#troubleshooting) · [Uninstall](#uninstall)
+[Install](#install) · [First session](#your-first-five-minutes) · [Activity](#read-the-activity-view) · [Task commands](#task-command-reference) · [Helpers](#choose-a-helper) · [Claude routing](#claude) · [Codex routing](#codex)
+
+[Settings](#settings) · [Privacy](#privacy-and-local-data) · [Update](#update) · [Troubleshooting](#troubleshooting) · [Uninstall](#uninstall)
 
 </div>
 
-## What you get
+## What is Letscode?
 
-Both commands open with a centered, rotating **aicode by mukesh** logo. It runs for two seconds on each interactive launch. Press any key to skip it. The terminal draws the logo directly, so no image files or graphics packages are needed. Plain `claude` and `codex` keep their usual startup.
+Letscode is a terminal launcher for two AI coding tools, Claude Code and Codex. You pick the client. Letscode starts it in your project, chooses a model for each request when automatic routing is enabled, and shows what the session is doing. You still use your existing account, permissions and billing for that client.
 
-- **Claude model choice.** Quick questions go to Haiku, everyday coding to Sonnet, and complex or new work to Opus.
-- **Parallel helpers.** Seven roles are available, with up to three helpers at once by default.
-- **[Task board](#task-board-and-worktrees).** Follow worktrees, progress notes, live Git diffs and agent activity.
-- **A three-part window** on Windows Terminal: the chat, a normal terminal, and a live list of the models at work.
-- **Coding skills, ready to use**: code review, debugging, testing, security checks and more. See [Built-in skills](#built-in-skills).
-- **A dashboard** (`/hud`) with metrics, files, commands and history.
-- **An engineering mentor** (`/engineering-mentor`) that makes sure you understand a change before Claude writes it. See [docs/mentor.md](docs/mentor.md).
-- **Codex model choice.** `letscode codex` routes lookups to Luna, everyday coding to Sol and complex work to Astra. Once Astra has the conversation loaded, it stays on Astra for up to an hour to preserve the prompt cache. See [Codex routing and helpers](docs/codex.md).
+For a quick question, open a chat in your project and ask it. For a change that needs its own branch, create a named task. You can follow the work from another terminal, leave a note for the next session and review the diff before integrating it.
 
-Plain `claude` and `codex` keep their usual model settings. Codex routing uses the experimental app server interface and can only change the model between answers. Choose `/model` to take over or use `LETSCODE_NO_ROUTER=1 letscode codex` to skip the relay.
+![Example activity view with three task columns and highlighted changes to a parser and its tests](docs/activity.svg)
 
-```
-┌──────────────────────────────┬──────────────────────────────────┐
-│                              │ you@pc:~/project$                │
-│                              │                                  │
-│                              ├──────────────────────────────────┤
-│                              │ ◆ Claude               ● Working │
-│  Claude chat                 │ ╭─ 5-HOUR LIMIT ─ resets 14:30 ─╮│
-│                              │ │ ━━━━━━━────────────  34% used ││
-│                              │ ╰───────────────────────────────╯│
-│                              │ ╭─ MODELS ───────── 54k tokens ─╮│
-│                              │ │ ● Opus 5.6    main        42k ││
-│                              │ │ ● Sonnet 5.6  helper      12k ││
-│                              │ │ ○ Haiku 5.5               300 ││
-│                              │ ╰───────────────────────────────╯│
-└──────────────────────────────┴──────────────────────────────────┘
-```
+*Example with sample data. The terminal stacks the task groups when space is tight. The numbers next to the file changes count added and removed lines.*
+
+### Start with the job you want to do
+
+| Your goal | Where to start | What happens |
+|---|---|---|
+| Ask about code or fix a small bug | `letscode claude` or `letscode codex` | Opens an interactive chat in the current folder. Edits can affect this checkout. |
+| See what changed without starting a chat | `letscode activity` | Opens a read-only Git view with local task records. It makes no model calls. |
+| Watch an existing Codex session | `letscode codex models` | Attaches to a running routed session. Press **a** for tasks, changes, helpers and usage. |
+| Inspect a Claude session | Type `/hud` in Claude | Shows metrics, touched files, commands and turn history. In the Windows model pane, **a** opens the activity view. |
+| Keep an experiment separate from current edits | [Start a named task](#run-a-task-in-isolation) | Creates a branch and another working folder at the current commit. |
+| Learn why a change works before implementation | [Use the optional mentor](#optional-mentor) | Guides you through the plan, knowledge check and implementation approval. |
+
+### Which parts do I need?
+
+- **Launcher** means the `letscode` command you run in a shell. The GitHub repository is called `letscode-cli`. The Claude plugin marketplace still uses the ID `ccode-setup`.
+- **Router** means the part that chooses a model inside the client you started. Starting Claude never switches the conversation to Codex, or vice versa.
+- **Helper** means a temporary AI worker in the current chat. An explorer can trace a function while a reviewer checks a patch. Helper calls can consume account usage.
+- **Task** means a named, persistent record with a goal, file scope, verification steps, progress notes and a Git worktree. A task can outlive a chat. A helper can finish without changing a task’s status.
+- **Worktree** means a second folder linked to the same Git repository. It has its own checked-out branch and files. Dependencies, ignored files and local environment settings may need separate setup.
+
+### What happens automatically?
+
+| Letscode handles | You decide |
+|---|---|
+| Starts the chosen client and passes through its arguments | Which client, repository and account to use |
+| Rates eligible requests and selects a model | Whether to pin a model and when to authorize tools |
+| Makes seven helper roles available to the client | Which jobs to delegate and which files each helper should work on |
+| Refreshes the activity view while it is open | Which tasks to create, update, review and retire |
+| Records task notes you or a helper explicitly add | When to run tests, commit, push or merge |
+
+Interactive launches show the rotating **aicode by mukesh** logo for two seconds. Press any key to skip it. The launchers leave the normal startup of plain `claude` and `codex` alone. Installed plugins and optional skills can still be available in those clients.
 
 ### Supported systems
 
@@ -61,10 +72,18 @@ On Linux and macOS, both commands run in your current terminal. Windows without 
 
 ## Install
 
-You need:
+Choose the installation that fits your workflow. All paths use Git, Bash and Python 3.9 or later with the standard `curses` module. Use a UTF-8 terminal for the symbols and a 256-colour terminal for the full diff palette.
 
-- [Claude Code](https://code.claude.com/docs/en/setup) 2.1.357 or later, signed in, with access to Haiku, Sonnet and Opus
-- `git`, `bash` and Python 3.9 or later
+| Setup | Requirements | From the cloned `letscode-cli` directory |
+|---|---|---|
+| Claude and Codex | [Claude Code](https://code.claude.com/docs/en/setup) 2.1.357 or later and the [Codex CLI](https://github.com/openai/codex), each installed and signed in | `./install.sh` |
+| Claude only | Claude Code with access to Haiku, Sonnet and Opus | `./install.sh --skip-codex` |
+| Codex only | Install the Codex CLI and run `codex` once to sign in | `./install.sh --skip-plugins` |
+| Local task tracking only | Git and a repository with at least one commit | `./install.sh --skip-plugins --skip-codex` |
+
+The installer does not install either AI client. The Codex-only path includes routing and helper definitions. It skips the optional mentor integration. The platform walkthroughs below show the full setup. For Codex alone, skip the Claude installation and use the Codex-only flags above.
+
+To try the Git view without installing anything, run `./extras/letscode activity /path/to/your/project` from this clone.
 
 ### Windows
 
@@ -191,6 +210,16 @@ To offer the plugins to everyone who opens a shared project, merge [`extras/team
 
 ## Usage
 
+### Your first five minutes
+
+1. Open a shell in the project you want to work on. Check `git status --short --branch` so you recognize any changes that already exist.
+2. Run `letscode --help` to verify installation, then choose `letscode claude` or `letscode codex`.
+3. Try a read-only request such as “Find the entry point, explain how requests reach it and cite the files. Do not edit anything.”
+4. Check the chosen model with `/route` in Claude or `letscode codex models` in a second shell for Codex. If several sessions are listed, use `letscode codex models PID` with the number for your session.
+5. Run `letscode activity` in a second shell in the same project. An empty task list is normal. After a tracked file changes, the diff appears on the next refresh. Press **q** to close the board. The chat continues.
+
+### Shell commands
+
 ```bash
 letscode claude                      # Claude Code, in the current folder
 letscode claude "fix the login bug"  # start with a question
@@ -207,7 +236,11 @@ letscode activity                    # watch tasks and tracked Git changes
 letscode team --help                 # manage task worktrees for either client
 ```
 
-Run `letscode` without arguments for help. These commands work in a Claude chat.
+The launcher forwards additional client arguments. Piped input, redirected output, `claude -p` and `codex exec` go through the ordinary client without interactive routing or extra panes. Use `letscode --help` to list launcher commands.
+
+### Inside Claude Code
+
+Type these slash commands at the chat prompt. The terminal shortcuts in the activity view belong to a different pane.
 
 | Command | What it does |
 |---|---|
@@ -217,7 +250,15 @@ Run `letscode` without arguments for help. These commands work in a Claude chat.
 | `/hud` | Opens or closes the dashboard |
 | `/engineering-mentor` | Starts a mentor task; `/engineering-mentor off` ends it |
 
+### Inside Codex
+
+The Codex chat accepts its regular commands. Use `/model` to choose a model manually. Start another routed chat to return to automatic selection. To pick up your latest thread from a shell, run `letscode codex resume --last`.
+
+In the Codex **model pane**, keys **1–6** open Models, Overview, Metrics, Files, Commands and History. Models shows the selected model, helper roles, token counts and the reason for the choice. Other tabs rely on available session logs. Press **a** to enter Activity. Its keys **1–5** now control the activity tabs. Press **q** once to return to the model pane and again to close that pane.
+
 ### The window on Windows
+
+On WSL, the interactive chat stays on the left. The right side contains two panes. Click the pane you want to use before typing.
 
 - **Terminal:** a normal shell in the same folder. It stays open when the chat ends; close it with `exit`.
 - **Model list:** the model on the chat (`main`) and on helpers (`sub`), what each has used in this session, and why the model was picked. It closes with the chat. The 5h limit is one figure for your whole account, because Claude Code doesn't report it per model.
@@ -226,10 +267,15 @@ Your folder and arguments carry over to the new window. Environment variables se
 
 ### Settings
 
+Set a variable before the command to try it for one launch. For example, `LETSCODE_MAX_AGENTS=2 CCODE_NO_PANES=1 letscode codex` opens Codex in this terminal with a two-helper limit. To keep a setting, export it in the shell profile used by your launcher. A separate Windows Terminal pane can have its own environment.
+
 | Variable | Effect |
 |---|---|
 | `CCODE_NO_PANES=1` | Stays in the current terminal, without side panes |
 | `CCODE_NO_BOOT=1` | Skips the boot screen (any key also skips it) |
+| `CCODE_NO_HUD=1` | Suppress the Codex model pane on WSL while keeping the shell |
+| `LETSCODE_NO_ROUTER=1` | Open Codex without the routing relay or its temporary helper settings |
+| `LETSCODE_NO_PREVIEW=1` | Hide the automatic diff preview below the model list. The activity view can still display diffs. |
 | `LETSCODE_MAX_AGENTS` | Concurrent helpers per session, 1–12, default 3 |
 | `LETSCODE_MAX_HAIKU`, `LETSCODE_MAX_SONNET`, `LETSCODE_MAX_OPUS` | Optional Claude limits by model tier for ordinary helper launches |
 | `LETSCODE_ISOLATE_BUILDERS=1` | Have Claude create an independent worktree for each builder |
@@ -239,9 +285,17 @@ Your folder and arguments carry over to the new window. Environment variables se
 
 Press **a** in either model pane to see the current session. For a standalone Git board, run `letscode activity` or `letscode activity ~/projects/api ~/projects/web`. The standalone view has no connection to a chat.
 
+### Read the activity view
+
+The top lists **Running**, **Waiting** and **Review & results**. A filled blue dot marks activity, a hollow amber dot marks a wait or quiet period, a check marks completion and a cross marks failure. The time beside a running helper is its age. For a named task it measures time since its last update. A helper working on a named task can appear alongside that task.
+
+**Live changes** compares tracked files on disk against the selected repository’s current commit, called `HEAD`. It includes staged and unstaged edits together. Green `+` rows show additions and red `-` rows show removals. Line numbers refer to the new file for additions and the old file for removals. The clock marks when the display first saw this version of the diff. It does not identify who edited a file.
+
+The model panes show a short preview when there is room. For a terminal-only preview of the same changes, run `git diff HEAD` in the selected folder. Press **a** for the full activity controls. Use **[** and **]** in Tasks or Diff to cycle through those folders and their active task worktrees.
+
 | Key | View |
 |---|---|
-| **1** | Task states and current helpers. Press **p** to expand recent progress. |
+| **1** | Task summary above the live diff. Press **p** to switch between the summary and detailed scopes, checks and recent progress. |
 | **2** | Tracked changes against HEAD, refreshed every two seconds. Use **[** and **]** to switch repositories and task worktrees. Large diffs stop at 64 KiB. |
 | **3** | Helpers, elapsed time, last reported activity, tokens and effort where available |
 | **4** | Remaining context, usage limits, reset times and estimated routing cache lifetime when reported |
@@ -250,7 +304,7 @@ Press **a** in either model pane to see the current session. For a standalone Gi
 | **↑**, **↓**, **PgUp**, **PgDn** | Scroll |
 | **q** or **Esc** | Return to the model pane or exit the standalone board |
 
-A quiet warning is a prompt to investigate. It never stops a process. Cache time follows the router's one-hour estimate and cannot confirm a provider cache hit.
+The standalone view has no active session, so Agents and Usage may be empty. View settings last until you leave the board. A quiet warning is a prompt to investigate. It never stops a process. Cache time follows the router's one-hour estimate and cannot confirm a provider cache hit.
 
 ### Choose a helper
 
@@ -266,6 +320,8 @@ A quiet warning is a prompt to investigate. It never stops a process. Cache time
 
 These are the default model choices. Codex uses the configured default when a requested model is unavailable.
 
+To delegate clearly, include the role, working directory, scope and expected result in the chat. For example, “Ask an explorer to find every caller of read_rows. Ask a reviewer to check the current diff for blank-line handling. Both should report file and line numbers without edits.” The client controls delegation, available tools and permissions.
+
 ### Run a task in isolation
 
 From a Git repository with a commit, create a named branch and a sibling worktree from HEAD. Uncommitted edits stay in the original checkout.
@@ -277,12 +333,26 @@ letscode team show parser
 letscode team open parser codex     # or letscode team open parser claude
 ```
 
+For example, if you ran this from `~/projects/ledger`, the new folder is `~/projects/ledger-letscode-parser` and the branch is `letscode/parser`. The original folder stays on its current branch. The goal, scope and check are recorded instructions. The launcher does not enforce a file allowlist or run the check for you.
+
 The open command starts the selected client inside the verified worktree. Give the builder the task name and scope. No prompt is submitted automatically. Use the same task name from either checkout to exchange progress and requests.
 
 ```bash
 letscode team note parser "Blank lines handled. Running tests."
 letscode team update parser review "Tests passed. Check whitespace handling."
 ```
+
+Use `letscode team update NAME STATE "note"` to record a transition. A useful note says what happened and what remains.
+
+| State | When to use it |
+|---|---|
+| `running` | Work has started or resumed. New tasks begin here. |
+| `waiting` | A decision or dependency is missing. Put the question in the note. |
+| `review` | The patch is ready to inspect. Include the checks you ran. |
+| `failed` | The attempt stopped. Include the failure and how to reproduce it. |
+| `completed` | You have accepted the result and are ready to retire the worktree. |
+
+In the task folder, inspect `git status --short`, review `git diff HEAD` and run the recorded check. Untracked files only appear in the status output. After committing, compare the task branch with the intended base branch to review committed changes. For example, run `git diff master...letscode/parser` if your base is `master`.
 
 Ask a separate `reviewer` to check the worktree and report findings. Task states are `running`, `waiting`, `review`, `completed` and `failed`. Review and integration are manual. After committing and integrating the work, run these commands from the original checkout.
 
@@ -292,6 +362,24 @@ letscode team clean parser
 ```
 
 Cleanup keeps the branch and refuses changed, untracked or ignored files. The task record and `PROGRESS.md` live under the shared Git directory in `letscode/tasks/<name>`. Notes persist locally and are visible to other worktrees. Keep credentials out of them. Use a fresh name for each task. Claude's optional automatic builder isolation is separate from named tasks. Leave it off when assigning an existing worktree.
+
+### Task command reference
+
+| Command | Effect |
+|---|---|
+| `letscode team start NAME "goal" --scope "files" --check "command"` | Creates the worktree and saves its initial task record. Use 1–48 letters, digits, underscores or dashes, beginning with a letter or digit. |
+| `letscode team list` | Lists this repository’s saved tasks, states and latest notes. |
+| `letscode team show NAME` | Prints the path, goal, scope, verification steps and full progress history. |
+| `letscode team open NAME claude` or `letscode team open NAME codex` | Checks the worktree and branch, then starts the chosen client in that folder. |
+| `letscode team note NAME "message"` | Adds a timestamped entry while keeping the current state. |
+| `letscode team update NAME STATE "message"` | Changes the state and appends the note. |
+| `letscode team clean NAME` | Removes a clean, completed worktree. Keeps the branch and task history. |
+
+## Optional mentor
+
+Use this when you want to understand a change before allowing implementation. In Claude, start with `/engineering-mentor`. In Codex, follow the [activation and hook setup instructions](docs/codex.md#the-mentor-in-codex). A normal launch leaves this workflow inactive.
+
+The mentor helps you plan, checks your understanding and waits for separate approval. While locked, the gate restricts edits and commands with side effects. Passing the assessment and approving the current plan are separate steps. Read the [mentor guide](docs/mentor.md) for the controls and limitations. The mentor is session-specific. A task's `review` or `completed` label has no effect on the gate.
 
 ## Built-in skills
 
@@ -314,7 +402,9 @@ Type `/` in the chat to see all of them. The two packs are independent projects 
 
 ## How models are chosen
 
-Haiku rates each question you type, usually in under a second:
+### Claude
+
+Haiku rates eligible prompts. The router uses the request, recent context, cached conversation and any manual selection to decide which model answers.
 
 | Your message | Model |
 |---|---|
@@ -329,6 +419,47 @@ Haiku rates each question you type, usually in under a second:
 - During a mentor task the choice is off, and your own `/model` answers.
 
 **Privacy and cost:** a rating sends the start and end of your question and the end of the last answer to Haiku, through your own Claude account. It counts toward your usage. The project has no telemetry, and the model list is a private file in `~/.local/state/ccode` that never contains your messages.
+
+### Codex
+
+For a fresh interactive chat, `letscode codex` uses Luna to estimate how much work a request needs. The rating is a separate, low-effort call in a temporary thread with tools disabled. The router uses the resulting label to choose the model that will answer. It can change the model between answers. The helper roles in the table above are separate from this decision.
+
+| Example request in a fresh chat | Rating | Model that answers |
+|---|---|---|
+| “What command prints the current Git branch name?” | `small` | GPT-6 Luna (`gpt-6-luna`) |
+| “Fix a typo in one error message in parser.py and update its unit test.” | `normal` | GPT-6.2 Sol (`gpt-6.2-sol`) |
+| “Design and implement a new multi-repository task scheduler with persistence and recovery.” | `complex` | GPT-6.3 Astra (`gpt-6.3-astra`) |
+
+The examples illustrate the expected choices. Ratings can vary. Luna sees up to 4,000 characters from the request and the last 1,000 characters of the preceding answer. Uncertain ratings move up a tier. `small-or-normal` selects Sol and `normal-or-complex` selects Astra.
+
+#### Why did a simple question go to Astra?
+
+The router considers the conversation as well as the latest message. Check these rules in order.
+
+1. **Manual choice.** Starting with `letscode codex --model MODEL` or choosing `/model` suspends automatic selection for the launcher session. An active mentor task also suspends routing. Plain `codex`, batch commands and `LETSCODE_NO_ROUTER=1 letscode codex` skip the routing relay.
+2. **Recent Astra use.** After Astra finishes an answer, the router favors Astra for an hour from that answer. Another completed Astra answer restarts the timer. Resuming or forking a chat starts with the same assumption. A completed context compaction clears the timer. This is a cache estimate.
+3. **Short replies.** A recognized go-ahead such as “go on” generally keeps the previous model. It selects Astra if the previous reply looks like a question asking for approval of a plan or implementation, or if there is no previous model. Slash-prefixed text that reaches the router also selects Astra.
+4. **New requests.** Other eligible prompts get a rating. If the rating fails, is invalid or takes longer than three seconds, the router selects Astra.
+5. **Long conversations.** Above 90,000 tokens in the latest reported context, the router prevents a downgrade from the previous model. At exactly 90,000 this rule does not apply.
+6. **Availability.** If Luna is unavailable for rating or the chosen model is absent from the model catalog, Letscode warns you and uses the configured default. A qualifying rejection or overload can trigger one retry on that default before visible output, tool activity or an approval. The relay avoids replaying work after it starts.
+
+#### Check a decision yourself
+
+Start `letscode codex` without a model flag. In another terminal run `letscode codex models`. The Models tab shows the main model and its reason. Look for `small`, `normal`, `complex`, `Astra already loaded`, `long chat` or `configured fallback`. Try the Git lookup first. Use a fresh chat for an independent comparison because a resumed chat starts with the Astra timer active. Requests to edit files are real tasks if submitted in a chat.
+
+The relay uses the experimental Codex app server over a private Unix socket. See [Codex routing and recovery](docs/codex.md) for additional override flags, costs and recovery instructions.
+
+## Privacy and local data
+
+| Data | Location and lifetime |
+|---|---|
+| Installed commands and modules | `~/.local/bin/letscode` and `~/.local/share/letscode/`, updated by the installer |
+| Claude model pane | Per-run JSON under `~/.local/state/ccode/` with the working directory, model choices, usage and helper descriptions. Normally removed when the pane closes. |
+| Codex relay | Private temporary folder containing the local socket, helper configuration and display snapshot. The client maintains its own session history. |
+| Named tasks | `letscode/tasks/NAME/` under the directory printed by `git rev-parse --git-common-dir`. Shared across that repository’s worktrees and retained after cleanup. |
+| Activity view | Reads local Git changes and task data. Its diff preview can show sensitive tracked content. Hide it with `LETSCODE_NO_PREVIEW=1` before screen sharing. |
+
+The AI clients send requests to their providers using your account. Automatic rating can send parts of your current request and the preceding response, and helper work can add usage. Keep credentials out of prompts and notes. A worktree separates files and branches while retaining access to the same repository and local environment.
 
 ## Update
 
@@ -349,6 +480,11 @@ Keep any installer flags you used previously, such as `--local`. Restart `letsco
 | The model list says there's no data | Run `claude plugin update ccode-hud@ccode-setup`, close the window and run `letscode claude` again. |
 | The board shows no session data | Run the board from a model pane with **a**. A standalone board only monitors Git and local tasks. |
 | A new file is missing from Diff | The view compares tracked files against HEAD. Check `git status --short` for untracked files. |
+| The activity view says Git diff is unavailable | Run `git status` in the selected folder and check it has a commit. Press **[** or **]** to select another worktree. |
+| A task name is already in use | Run `letscode team show NAME` to inspect it. Retired tasks keep their names and history. Choose a new name for a new task. |
+| Cleanup refuses the worktree | Check `git status --short --ignored` inside the task folder. Save any needed files and review ignored build products before retrying. |
+| Codex models shows no session | Start an interactive routed session first. Check that `LETSCODE_NO_ROUTER` is unset and that the client did not fall back to plain Codex. |
+| The terminal reports a curses error | Run `python3 -c "import curses"` and check `echo "$TERM"` in an interactive terminal. Use a terminal with a matching terminfo entry. |
 | `ccode: command not found` | It was replaced by `letscode claude`. |
 | "No Windows Terminal here" | Expected on Linux, on macOS and over SSH. Set `CCODE_NO_PANES=1` to hide the message. |
 | Symbols look wrong | Choose **FiraCode Nerd Font** in your terminal's settings. |
@@ -371,6 +507,8 @@ rm -rf ~/.local/share/letscode ~/.local/state/ccode
 On Windows, also delete the folder `%LOCALAPPDATA%\Microsoft\Windows Terminal\Fragments\ccode`. For Codex, see [docs/codex.md](docs/codex.md#uninstall).
 
 ## Development
+
+The installer copies the launchers and Python modules into the user installation. After editing a file in `extras/`, use `./extras/letscode activity` to try the checkout directly or rerun the installer to refresh the installed copy. The `--local` flag controls the Claude plugin source.
 
 ```
 extras/                      launchers, boot screen, model panes, shared board, task commands and tests

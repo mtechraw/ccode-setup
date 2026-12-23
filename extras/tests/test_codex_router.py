@@ -65,6 +65,52 @@ class Routing(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.ratings), 3)
         self.assertNotIn("private question", (self.root / "models.json").read_text())
 
+    async def test_documented_labels_and_dashboard_reasons(self):
+        for label, model in (("small", LUNA), ("small-or-normal", SOL), ("normal", SOL),
+                             ("normal-or-complex", ASTRA), ("complex", ASTRA)):
+            with self.subTest(label=label):
+                self.start()
+                self.label = label
+                self.assertEqual(await self.ask(), model)
+                row = json.loads((self.root / "models.json").read_text())[0]
+                self.assertEqual((row["model"], row["reason"]), (model, label.replace("-", " ")))
+                self.finish()
+
+    async def test_missing_classifier_skips_rating_and_uses_configured_model(self):
+        self.r.models.remove(LUNA)
+        self.assertEqual(await self.ask(), "configured")
+        self.assertFalse(self.ratings)
+        self.assertEqual(self.r.chats["t"].reason, "configured fallback")
+
+    async def test_context_limit_is_strictly_above_90000(self):
+        chat = self.r.chats["t"]
+        chat.previous, chat.context = SOL, 90000
+        self.assertEqual(await self.ask(), LUNA)
+
+    async def test_fork_and_compaction(self):
+        self.start("thread/fork")
+        self.assertEqual(await self.ask(), ASTRA)
+        self.finish()
+        self.assertFalse(self.ratings)
+        self.event("item/completed", item=dict(type="contextCompaction"))
+        self.assertEqual(await self.ask(), LUNA)
+        self.assertEqual(len(self.ratings), 1)
+
+    async def test_astra_timer_expires_after_one_hour(self):
+        from unittest.mock import patch
+        self.label = "complex"
+        self.assertEqual(await self.ask(), ASTRA)
+        with patch("codex_router.time") as clock:
+            clock.monotonic.return_value = 100
+            clock.time.return_value = 100
+            self.finish()
+            chat = self.r.chats["t"]
+            self.label = "small"
+            clock.monotonic.return_value = 3699
+            self.assertEqual(await self.r.choose(chat, "lookup"), (ASTRA, "Astra already loaded"))
+            clock.monotonic.return_value = 3700
+            self.assertEqual(await self.r.choose(chat, "lookup"), (LUNA, "small"))
+
     async def test_go_ahead(self):
         await self.ask()
         self.finish()

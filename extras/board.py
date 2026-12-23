@@ -8,8 +8,10 @@ import subprocess
 import textwrap
 import time
 from datetime import datetime
+from itertools import islice
 
 from team import STATES, records
+from terminal_view import clip, draw, palette, stream, summary
 
 
 def duration(seconds):
@@ -129,9 +131,37 @@ def agents(data, now, stale):
             yield f"No reported activity for {duration(quiet)}", "warn"
 
 
-KEYWORDS = re.compile(
-    r"\b(?:def|class|function|const|let|var|return|import|from|if|else|for|while|try|except|catch|async|await|export|public|private|fn|struct)\b"
-)
+class Preview:
+    """Short Git stream below the models. Never used when the user hides it."""
+
+    def __init__(self):
+        self.refresh = 0
+        self.path = None
+        self.diff = None
+
+    def rows(self, path, width, height):
+        if height < 4 or width < 22 or not path or os.getenv("LETSCODE_NO_PREVIEW") == "1":
+            return []
+        now = time.time()
+        if path != self.path or now >= self.refresh:
+            diff = changes(path)
+            if path != self.path or diff != self.diff:
+                self.stamp = now
+                self.path, self.diff = path, diff
+            self.refresh = now + 2
+        if self.diff[0][1] == "warn":
+            return []
+        return list(islice(stream(path, self.diff, width, self.stamp, False), height))
+
+
+def detail_rows(lines, width, wrapped):
+    for value, role in lines:
+        text = "".join(c if c.isprintable() else " " for c in str(value))
+        if role == "title":
+            yield [("● " + text, "blue")]
+        else:
+            for part in (textwrap.wrap(text, max(1, width - 2)) if wrapped else [text]) or [""]:
+                yield [("  " + part, role)]
 
 
 def monitor(screen, directories, snapshot=dict, alive=lambda: True):
@@ -141,107 +171,90 @@ def monitor(screen, directories, snapshot=dict, alive=lambda: True):
         curses.curs_set(0)
     except curses.error:
         pass
-    colors = {"plain": 0, "title": curses.A_BOLD, "good": 0, "bad": curses.A_BOLD, "warn": curses.A_BOLD}
-    if curses.has_colors():
-        try:
-            curses.use_default_colors()
-            background = -1
-        except curses.error:
-            background = curses.COLOR_BLACK
-        for i, key in enumerate(("title", "good", "bad", "warn"), 1):
-            curses.init_pair(i, {"title": 6, "good": 2, "bad": 1, "warn": 3}[key], background)
-            colors[key] |= curses.color_pair(i)
+    colors = palette()
     tab = offset = selected = refresh = 0
-    colored = True
-    wrapped = True
+    colored = wrapped = True
     history = False
     tabs = ("Tasks", "Diff", "Agents", "Usage", "Settings")
     minutes = os.getenv("LETSCODE_STALE_MINUTES", "")
     stale = int(minutes) if re.fullmatch("[1-9][0-9]{0,3}", minutes) else 10
+    cached = None
+    diff = []
+    stamp = time.time()
     while alive():
         now = time.time()
         data = snapshot() or {}
         if now >= refresh:
             projects = [(path, records(path, history)) for path in directories]
-            paths = list(
-                dict.fromkeys(
-                    [
-                        *directories,
-                        *(
-                            t["tree"]
-                            for _, items in projects
-                            for t in items
-                            if t.get("tree") and not t.get("removed")
-                        ),
-                    ]
-                )
-            )
+            trees = [t["tree"] for _, items in projects for t in items if not t.get("removed")]
+            paths = list(dict.fromkeys([*directories, *trees]))
             selected %= len(paths)
-            diff = changes(paths[selected]) if tab == 1 else []
+            path = paths[selected]
+            if tab == 1 or (tab == 0 and not history):
+                latest = changes(path)
+                if latest != diff or cached is None or cached[0] != path:
+                    diff, stamp, cached = latest, now, None
             refresh = now + 2
         height, width = screen.getmaxyx()
-        width = max(1, width - 1)
+        width = max(1, width - 2)
         screen.erase()
-
-        def put(row, text, style="plain", width=width, colored=colored):
-            try:
-                screen.addnstr(row, 0, text, width, colors[style] if colored else 0)
-            except curses.error:
-                pass
-
-        title = "  ".join(f"{n + 1} {t}" for n, t in enumerate(tabs))
-        put(0, title if len(title) <= width else f"{tab + 1} {tabs[tab]}   1–5 tabs", "title")
-        lines = []
-        if tab == 0:
-            lines.append(("p  Hide progress" if history else "p  Show recent progress", "warn"))
-            for path, items in projects:
-                lines.append((path, "title"))
-                lines.extend(tasks(items, now, stale))
-                if not items:
-                    lines.append(("Start with letscode team start --help", "plain"))
-            lines.extend(agents(data, now, stale))
+        ink = colors if colored else {}
+        screen.bkgd(" ", ink.get("plain", 0))
+        page = max(1, height - 2)
+        if tab == 0 and not history:
+            rows = summary(projects, data, width, now, stale * 60)
+            if not any(items for _, items in projects):
+                rows.append([("  letscode team start --help", "dim")])
+            rows.append([])
         elif tab == 1:
-            lines = [
-                (f"[ / ] repository {selected + 1}/{len(paths)}", "warn"),
-                (paths[selected], "title"),
-                *diff,
+            rows = [
+                [("● Diff ", "blue"), (f"  [ ] repository {selected + 1}/{len(paths)}", "dim")],
+                [(clip(path, width), "dim")],
             ]
-        elif tab == 2:
-            lines = list(agents(data, now, stale))
-        elif tab == 3:
-            lines = list(meters(data))
         else:
-            lines = [
-                (f"c   Colour {'on' if colored else 'off'}", "title"),
-                (f"w   Wrap lines {'on' if wrapped else 'off'}", "title"),
-                (f"+/- Quiet threshold {stale} min", "title"),
-                ("Tab or 1–5  Change view", "plain"),
-                ("↑ ↓ PgUp PgDn  Scroll", "plain"),
-                ("[ ]  Switch diff repository", "plain"),
-                ("q  Return", "plain"),
-            ]
-        rows = []
-        for value, role in lines or [("No session data available", "plain")]:
-            clean = "".join(c if c.isprintable() else " " for c in str(value))
-            parts = (
-                textwrap.wrap(clean[:2000], width, replace_whitespace=False, drop_whitespace=False)
-                if wrapped
-                else [clean]
-            )
-            rows.extend((part, role) for part in parts or [""])
-        page = max(1, height - 3)
+            lines = []
+            if tab == 0:
+                for directory, items in projects:
+                    lines.append((directory, "purple"))
+                    lines.extend(tasks(items, now, stale * 60))
+                    if not items:
+                        lines.append(("No named tasks", "dim"))
+                lines.extend(agents(data, now, stale * 60))
+            elif tab == 2:
+                lines = list(agents(data, now, stale * 60))
+            elif tab == 3:
+                lines = list(meters(data))
+            else:
+                lines = [
+                    (f"c    Colour              {'on' if colored else 'off'}", "plain"),
+                    (f"w    Wrap lines          {'on' if wrapped else 'off'}", "plain"),
+                    (f"+/-  Quiet threshold     {stale} min", "plain"),
+                    ("Navigation", "title"),
+                    ("Tab or 1–5   Change view", "plain"),
+                    ("↑ ↓ PgUp PgDn   Scroll", "plain"),
+                    ("[ ]   Switch repository", "plain"),
+                    ("p   Task details and progress", "plain"),
+                    ("q   Return", "plain"),
+                ]
+            rows = [[("● " + ("Task progress" if tab == 0 else tabs[tab]), "purple")], []]
+            rows.extend(detail_rows(lines or [("No session data available", "dim")], width, wrapped))
+        if tab == 1 or (tab == 0 and not history):
+            if cached != (path, width, wrapped):
+                diff_view = list(stream(path, diff, width, stamp, wrapped))
+                cached = (path, width, wrapped)
+            rows.extend(diff_view)
         offset = min(max(offset, 0), max(0, len(rows) - page))
-        for row, (content, role) in enumerate(rows[offset : offset + page], 2):
-            put(row, content, role)
-            if tab == 1 and role in ("good", "bad") and content.isascii():
-                for word in KEYWORDS.finditer(content[:width]):
-                    try:
-                        screen.chgat(
-                            row, word.start(), len(word[0]), curses.A_BOLD | (colors[role] if colored else 0)
-                        )
-                    except curses.error:
-                        break
-        put(height - 1, f"{tabs[tab]}  ↑↓ scroll  q back  {offset + 1}/{len(rows)}", "warn")
+        for y, row in enumerate(rows[offset : offset + page]):
+            draw(screen, y, row, width, ink)
+        links = [(f"{i + 1} {name}  ", "blue" if tab == i else "dim") for i, name in enumerate(tabs)]
+        if width < sum(len(s) for s, _ in links):
+            links = [(f"{tab + 1} {tabs[tab]}  ", "blue"), ("1–5 views  ", "dim")]
+        if tab == 0:
+            links.append(("p summary  " if history else "p details  ", "purple"))
+        if len(rows) > page:
+            links.append((f"↑↓ {offset + 1}/{len(rows)}  ", "dim"))
+        links.append(("q back", "dim"))
+        draw(screen, height - 1, links, width, ink)
         key = screen.getch()
         if key in (27, ord("q")):
             return
@@ -254,7 +267,7 @@ def monitor(screen, directories, snapshot=dict, alive=lambda: True):
         elif tab == 0 and key == ord("p"):
             history = not history
             refresh = offset = 0
-        elif tab == 1 and key in (ord("["), ord("]")):
+        elif tab in (0, 1) and key in (ord("["), ord("]")):
             selected = (selected + (1 if key == ord("]") else -1)) % len(paths)
             refresh = offset = 0
         elif tab == 4 and key == ord("c"):

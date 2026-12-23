@@ -115,7 +115,7 @@ mkdir -p "$HOME/.local/bin" "$lib"
 for f in letscode letscode-hud ccode ccode-boot ccode-models; do
   install -m 755 "$REPO_DIR/extras/$f" "$lib/$f"
 done
-for f in codex_relay.py codex_router.py team.py board.py; do
+for f in codex_relay.py codex_router.py team.py board.py terminal_view.py; do
   install -m 644 "$REPO_DIR/extras/$f" "$lib/$f"
 done
 # letscode is the only command. Its parts stay in $lib, out of PATH; earlier versions put them in ~/.local/bin.

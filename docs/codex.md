@@ -16,10 +16,12 @@ Sign in with the Codex CLI as usual. The launcher uses that login without an ext
 | Small change, explaining or debugging one file | GPT-6.2 Sol | `builder` for contained changes |
 | New feature, design, difficult bug or many files | GPT-6.3 Astra | `expert` for difficult investigations |
 
-Luna rates a new request at low effort in an ephemeral thread with tools disabled. The classifier receives the last 1,000 characters of the answer and up to 4,000 characters of the request. Longer messages keep the first and last 2,000 characters. The classifier treats them as data. Uncertain ratings move up one level. A missing or invalid rating or a delay of three seconds sends the turn to Astra.
+See the [routing examples and decision rules](../README.md#codex) for a walkthrough.
+
+Luna rates an eligible new request at low effort in an ephemeral thread with tools disabled. The classifier receives the last 1,000 characters of the answer and up to 4,000 characters of the request. Longer messages keep the first and last 2,000 characters. The classifier treats them as data. Uncertain ratings move up one level. A failed or invalid rating or a three-second timeout selects Astra. If Luna is absent from the catalog when a rating is needed, the configured model takes over.
 
 - A short go-ahead such as “yes” keeps the previous model. Accepting a proposed plan uses Astra.
-- Switching models can lose cached input. After Astra answers, the launcher keeps it for one hour from its latest answer or until compaction. Resumed conversations start with Astra considered loaded. Above 90,000 context tokens, automatic routing never selects a lower tier.
+- Switching models can lose cached input. After Astra answers, the launcher keeps it for one hour from its latest answer or until compaction. Resumed and forked conversations start with Astra considered loaded. Above 90,000 context tokens, automatic routing prevents downgrades before checking model availability. The configured fallback can still apply.
 - `letscode codex --model MODEL`, a selection with `/model`, and options that choose a model, provider or profile (`--oss`, `--local-provider`, `--profile`, `-c model=…`) turn off automatic routing. Nothing is sent for rating then. Start another launcher session to use automatic choice again. An active mentor task suspends routing.
 - The model cannot change during an answer. Steering and interrupts pass through, and Esc also stops a message that is still being rated.
 - An absent model uses the configured default. A model rejection or overload can retry once on that default before any output, approvals or tools. The screen warns about fallback. After work has started, the relay leaves an error visible to avoid duplicating actions. It never retries an interrupted turn.

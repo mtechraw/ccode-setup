@@ -266,58 +266,33 @@ class Session:
 
 
 def palette():
-    styles = {"text": 0, "heading": curses.A_BOLD, "meter": curses.A_BOLD,
-              "muted": curses.A_NORMAL, "active": curses.A_REVERSE | curses.A_BOLD}
-    styles.update(border=0, status=curses.A_BOLD)
-    if curses.has_colors():
-        rich = curses.COLORS >= 256
-        background = 16 if rich else curses.COLOR_BLACK
-        white = 231 if rich else curses.COLOR_WHITE
-        colors = {
-            "text": (white, background),
-            "muted": (white, background),
-            "border": (69 if rich else curses.COLOR_CYAN, background),
-            "heading": (87 if rich else curses.COLOR_CYAN, background),
-            "meter": (120 if rich else curses.COLOR_GREEN, background),
-            "status": (222 if rich else curses.COLOR_YELLOW, background),
-            "active": (background, 117 if rich else curses.COLOR_CYAN),
-        }
-        for pair, (role, (foreground, backdrop)) in enumerate(colors.items(), 1):
-            try:
-                curses.init_pair(pair, foreground, backdrop)
-                weight = curses.A_BOLD if role in ("heading", "meter", "status", "active") else 0
-                styles[role] = weight | curses.color_pair(pair)
-            except curses.error:
-                continue
-    return styles
-
-
-def panel_rows(rows, width):
-    """Frame each section after wrapping its contents to the panel interior."""
-    framed = []
-    for content, role in rows:
-        if role == "heading":
-            if framed:
-                framed.append(("╰" + "─" * (width - 2) + "╯", "", "border"))
-            title = (" " + content + " ")[:width - 3]
-            framed.append(("╭─", title + "─" * (width - 3 - len(title)) + "╮", "heading"))
-        else:
-            framed.append(("│", content, role))
-    framed.append(("╰" + "─" * (width - 2) + "╯", "", "border"))
-    return framed
+    from terminal_view import palette as shared_palette
+    ink = shared_palette()
+    return dict(text=ink["plain"], muted=ink["dim"], heading=ink["blue"], meter=ink["good"],
+                status=ink["warn"], active=ink["purple"], working=ink["blue"])
 
 
 def model_rows(models, width):
+    from terminal_view import clip, cells
     rows = []
     for item in models:
-        status = "working" if item["working"] else "idle"
-        role = "" if item["role"] == "idle" else item["role"] + " · "
-        for text, style in ((item["model"], "heading"),
-                            (f'{role}{status} · {number(item["tokens"])} tokens', "text"),
-                            (item["reason"], "muted")):
-            clean = "".join(c if c.isprintable() else " " for c in text)
-            rows.extend((part, style) for part in textwrap.wrap(clean, width))
-        rows.append(("", "text"))
+        working = item["working"]
+        label = ("● " if working else "○ ") + item["model"]
+        role = item["role"]
+        status = "working" if working else item.get("status", "idle")
+        info = f"{role}  {status}" if role != "idle" else "idle"
+        tokens = number(item["tokens"])
+        if width >= 38:
+            tail = f"  {info:<13} {tokens:>6}"
+            label = clip(label, width - len(tail))
+            label += " " * max(0, width - cells(label) - len(tail)) + tail
+        else:
+            label = clip(label, width)
+        rows.append((label, "working" if working else "text" if role != "idle" else "muted"))
+        if width < 38:
+            rows.append((clip(f"  {info}  {tokens}", width), "muted"))
+        if item.get("reason"):
+            rows.append((clip("  " + item["reason"], width), "muted"))
     return rows or [("Waiting for model data…", "muted")]
 
 
@@ -354,6 +329,10 @@ def board_snapshot(pid, session):
 
 
 def dashboard(screen, pid, attached_log=None):
+    from board import Preview
+    from terminal_view import draw, palette as stream_palette
+    preview = Preview()
+    ink = stream_palette()
     screen.keypad(True)
     screen.timeout(300)
     styles = palette()
@@ -426,19 +405,17 @@ def dashboard(screen, pid, attached_log=None):
             write(1, col, label, styles["active"] if index == tab else styles["muted"])
             col += len(label)
 
-        panel_width = max(4, inner)
-        content_width = max(1, panel_width - 4)
-        rows = (model_rows(models, content_width) if tab == 0
-                else session.rows(tab - 1, directory, git, content_width))
-        body = panel_rows(rows, panel_width)
+        body = (model_rows(models, inner) if tab == 0
+                else session.rows(tab - 1, directory, git, max(1, inner - 2)))
         start = 3 if height >= 12 else 2
         page = max(1, height - start - 1)
         offset = min(max(0, offset), max(0, len(body) - page))
-        for row, (edge, content, role) in enumerate(body[offset:offset + page], start):
-            write(row, pad, edge, styles["border"])
-            if edge == "│":
-                write(row, pad + panel_width - 1, "│", styles["border"])
-            write(row, pad + 2, content, styles[role])
+        for row, (content, role) in enumerate(body[offset:offset + page], start):
+            write(row, pad, ("● " if role == "heading" else "") + content, styles[role])
+        if tab == 0:
+            remaining = page - len(body) - 1
+            for y, row in enumerate(preview.rows(directory, inner, remaining), start + len(body) + 1):
+                draw(screen, y, row, inner, ink)
         position = f"{offset + 1}–{min(offset + page, len(body))}/{len(body)}"
         hint = "1–6 tabs  a activity  ↑↓ scroll"
         if len(hint) + len(position) + 2 > inner:

@@ -18,6 +18,7 @@ from unittest.mock import patch
 EXTRAS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(EXTRAS))
 import board
+import terminal_view as view
 from codex_router import helper_args
 from team import records
 
@@ -113,6 +114,39 @@ class Team(unittest.TestCase):
             self.assertIn("agents.max_concurrent_threads_per_session=5", helper_args(self.home))
         for role in ("explorer", "researcher", "reviewer", "sweep"):
             self.assertIn('sandbox_mode = "read-only"', (self.home / (role + ".toml")).read_text())
+
+    def test_summary_has_aligned_columns_and_a_narrow_stack(self):
+        tree = self.start()
+        self.team("update", "parser", "review", "Check spaces", cwd=tree)
+        data = {"agents": [{"model": "Sol", "label": "修正 " * 22, "isWorking": True}]}
+        for width in (34, 81, 82, 110):
+            rows = view.summary([(str(self.root), records(self.root))], data, width, time.time(), 600)
+            lines = ["".join(text for text, _ in row) for row in rows]
+            self.assertTrue(all(view.cells(line) <= width for line in lines))
+            self.assertIn("Running (1)", lines[0])
+            self.assertIn("Review & results (1)", " ".join(lines))
+            self.assertEqual(lines[0].count("│"), 2 if width >= 82 else 0)
+
+    def test_diff_gutters_bands_wrapping_and_escape_sequences(self):
+        diff = [
+            ("@@ -12,2 +12,2 @@", "title"),
+            ("-return old", "bad"),
+            ("+return 24", "good"),
+            (" end", "plain"),
+        ]
+        rows = list(view.diff_rows(diff, 36))
+        self.assertEqual([row[0][0].strip() for row in rows], ["12 -", "12 +", "13"])
+        self.assertIn(("return", "addkey"), rows[1])
+        for row in rows:
+            self.assertEqual(sum(view.cells(text) for text, _ in row), 36)
+        narrow = list(view.diff_rows([diff[0], ("+修正修正", "good")], 3))
+        self.assertEqual(len(narrow), 4)
+        self.assertNotIn("\x1b]0;", view.ansi([("bad\x1b]0;title\x07", "plain")]))
+
+    def test_preview_can_be_disabled(self):
+        with patch.dict(os.environ, LETSCODE_NO_PREVIEW="1"), patch.object(board, "changes") as read:
+            self.assertEqual(board.Preview().rows(self.root, 55, 10), [])
+            read.assert_not_called()
 
     def test_terminal(self):
         self.start()

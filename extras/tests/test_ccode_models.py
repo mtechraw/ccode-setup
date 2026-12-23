@@ -71,14 +71,14 @@ class Render(unittest.TestCase):
         self.line(lines, "Complex")
         self.assertIn("● Working", lines[0])
 
-    def test_cards_have_straight_edges(self):
+    def test_unboxed_rows_fit_wide_characters(self):
         agents = [{"id": "a", "model": "claude-sonnet-5-6", "label": label, "isWorking": True, "endedAt": None}
                   for label in ("修正登录错误 " * 9, "🚀 ship it", "cafe\u0301")]
         for width in (24, 33, 50, 90):
             lines = draw(changed(agents=agents), width)
             for line in lines[1:]:
-                self.assertEqual(models.cells(line), width, line)
-                self.assertIn(line[0] + line[-1], ("╭╮", "│", "││", "╰╯"))
+                self.assertLessEqual(models.cells(line), width, line)
+                self.assertNotRegex(line, "[╭╮╰╯│]")
 
     def test_short_panes_keep_the_models(self):
         for height in range(6, 16):

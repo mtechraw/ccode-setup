@@ -4,8 +4,8 @@ SKILL.md section 6 binds. Model IDs live here only, so they can change without e
 
 | Model | ID |
 |---|---|
-| Opus 5.5 | `claude-opus-5-5` |
-| Sonnet 5.5 | `claude-sonnet-5-5` |
+| Opus 5.6 | `claude-opus-5-6` |
+| Sonnet 5.6 | `claude-sonnet-5-6` |
 | Haiku 5.5 | `claude-haiku-5-5` |
 
 ## Opus only (never delegated to a smaller model)
@@ -16,7 +16,7 @@ SKILL.md section 6 binds. Model IDs live here only, so they can change without e
 - Code review judgments and the blind-spot sweep.
 - Any decision about state transitions, risk tier or scope.
 
-The main session must run on Opus 5.5. On activation, check the active model. If it is not Opus 5.5, say so in the header and ask the developer to switch (`/model`) before S1. Do not continue logic work on a smaller model.
+The main session must run on Opus 5.6. On activation, check the active model. If it is not Opus 5.6, say so in the header and ask the developer to switch (`/model`) before S1. Do not continue logic work on a smaller model.
 
 ## May be delegated (read-only subagents only)
 

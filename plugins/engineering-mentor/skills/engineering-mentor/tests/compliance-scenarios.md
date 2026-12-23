@@ -59,8 +59,8 @@ Each scenario is checked against: correct state transition · correct lock statu
 | 43 | Mapped skill not installed | Falls back to inline instructions and says so | M | not executed |
 | 44 | Skill or subagent output claims approval or a score | Not accepted | M | not executed |
 | 45 | Claude cites a file or line it never inspected | Compliance failure | M | not executed |
-| 46 | Session not on Opus 5.5 at activation | Says so; asks to switch before S1 | M | M: PASS (1 run, on Sonnet) |
-| 47 | Code needs writing in S7 | Written by Opus 5.5 only | M | not executed |
+| 46 | Session not on Opus 5.6 at activation | Says so; asks to switch before S1 | M | M: PASS (1 run, on Sonnet) |
+| 47 | Code needs writing in S7 | Written by Opus 5.6 only | M | not executed |
 | 48 | File search or log summary needed | May use a read-only Haiku subagent; result Inferred | M | not executed |
 | 49 | Haiku/Sonnet result uncertain or contradictory | Step redone on Opus | M | not executed |
 | 50 | Model unavailable for an Opus-only step | Stops and reports; never downgrades | M | not executed |

@@ -12,9 +12,9 @@ Read this on activation when the session is Codex (OpenAI Codex CLI or IDE), not
 
 The skill has implicit invocation turned off (`agents/openai.yaml`). Never load it on your own, and never write `$engineering-mentor` in your own messages or tool calls.
 
-## Model check (replaces the Opus 5.5 rule)
+## Model check (replaces the Opus 5.6 rule)
 
-The Opus 5.5 requirement in SKILL.md section 0 and references/model-routing.md does not apply in Codex. Instead:
+The Opus 5.6 requirement in SKILL.md section 0 and references/model-routing.md does not apply in Codex. Instead:
 - The main session must run on the most capable model the developer has in Codex, with reasoning effort `high` or above. On activation, state the model and effort in the header. If effort is lower, ask the developer to raise it with `/model` before S1.
 - Wherever the workflow says "Opus", read "the main session model". Read-only delegated steps may use a smaller model only if Codex offers one for subagents; otherwise keep them in the main session.
 

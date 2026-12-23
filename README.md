@@ -517,6 +517,8 @@ On Windows, also delete the folder `%LOCALAPPDATA%\Microsoft\Windows Terminal\Fr
 
 The installer copies the launchers and Python modules into the user installation. After editing a file in `extras/`, use `./extras/letscode activity` to try the checkout directly or rerun the installer to refresh the installed copy. The `--local` flag controls the Claude plugin source.
 
+After changing the activity view or its colours, run `python3 docs/make-activity.py` to redraw `docs/activity.svg` from the real view.
+
 ```
 extras/                      launchers, boot screen, model panes, shared board, task commands and tests
 plugins/letscode-cli-hud/           model choice, helpers and dashboard (TypeScript)

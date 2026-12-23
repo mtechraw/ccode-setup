@@ -53,7 +53,7 @@ Ask them to find problems first, before you list yours. Credit what they find; a
 ## S8 — Final blind-spot sweep (mandatory, last step)
 
 Run after the review and before S9 (SKILL.md section 8):
-- `code-review` with `--max-findings all` at effort `medium` (Low tier), `high` (Standard) or `max` (High), on Opus 5.5. Never `--fix` or `--comment`: the sweep only reports.
+- `code-review` with `--max-findings all` at effort `medium` (Low tier), `high` (Standard) or `max` (High), on Opus 5.6. Never `--fix` or `--comment`: the sweep only reports.
 - `agent-skills:doubt-driven-development` to challenge the remaining assumptions.
 - `security-review` for High tier or security-relevant changes.
 

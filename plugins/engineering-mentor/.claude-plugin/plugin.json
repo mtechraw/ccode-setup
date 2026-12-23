@@ -1,0 +1,10 @@
+{
+  "name": "engineering-mentor",
+  "version": "1.4.0",
+  "description": "Human-first engineering mentor skill (S0-S10 workflow, manual activation only) plus its global rules and gate hook",
+  "author": {
+    "name": "Mukesh Rawat"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/mtechraw/ccode-setup"
+}

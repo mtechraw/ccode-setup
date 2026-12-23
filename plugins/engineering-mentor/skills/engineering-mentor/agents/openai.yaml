@@ -1,0 +1,5 @@
+interface:
+  display_name: "Engineering Mentor"
+  short_description: "Human-first engineering mentor (manual: type $engineering-mentor)"
+policy:
+  allow_implicit_invocation: false

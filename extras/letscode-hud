@@ -1,0 +1,405 @@
+#!/usr/bin/env python3
+"""Read-only project dashboard for a letscode Windows Terminal pane."""
+from collections import Counter, deque
+import curses
+import json
+import os
+from pathlib import Path
+import shlex
+import textwrap
+import subprocess
+import sys
+import time
+
+
+def project_status(directory):
+    try:
+        result = subprocess.run(
+            ["git", "--no-optional-locks", "status", "--short", "--branch"],
+            cwd=directory, capture_output=True, timeout=3,
+            encoding="utf-8", errors="replace",
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ["Git status unavailable"]
+    if result.returncode:
+        return ["Outside a Git worktree"]
+    branch, *changes = result.stdout.splitlines()
+    return [branch.removeprefix("## "), "", f"Changed files ({len(changes)})", *changes]
+
+
+TABS = ("Overview", "Metrics", "Files", "Commands", "History")
+
+
+def rollout(pid, current):
+    """Use only the launcher's Codex process tree, even in a shared project."""
+    pending = [pid]
+    seen = set()
+    while pending:
+        child = pending.pop(0)
+        if child in seen:
+            continue
+        seen.add(child)
+        proc = Path("/proc") / str(child)
+        try:
+            paths = set()
+            for fd in (proc / "fd").iterdir():
+                try:
+                    path = Path(os.readlink(fd))
+                except OSError:
+                    continue
+                if path.name.startswith("rollout-") and path.suffix == ".jsonl":
+                    # Startup may briefly open older sessions for reading.
+                    try:
+                        info = (proc / "fdinfo" / fd.name).read_text().splitlines()
+                    except OSError:
+                        continue
+                    if any(row.startswith("flags:") and int(row.split()[1], 8) & os.O_ACCMODE
+                           for row in info):
+                        paths.add(path)
+            if current in paths:
+                return current
+            if len(paths) == 1:
+                return paths.pop()
+            # A subprocess can be forked by any Tokio worker thread.
+            for children in (proc / "task").glob("*/children"):
+                for entry in children.read_text().split():
+                    name = (Path("/proc") / entry / "comm").read_text().strip()
+                    if name in {"codex", "node", "codex-app-serve"}:
+                        pending.append(int(entry))
+        except OSError:
+            continue
+    return None
+
+
+def number(value):
+    return f"{value:,}" if isinstance(value, (int, float)) else "—"
+
+
+class Session:
+    def __init__(self, path=None):
+        self.path = path
+        self.offset = 0
+        self.meta = {}
+        self.model = "—"
+        self.info = {}
+        self.limits = {}
+        self.tools = Counter()
+        self.skills = Counter()
+        self.files = {}
+        self.commands = deque(maxlen=500)
+        self.history = deque(maxlen=100)
+        self.turn_count = self.turn_tools = 0
+        self.working = False
+        self.turn_output = None
+        self.last_duration = "—"
+
+    def refresh(self):
+        if not self.path:
+            return
+        with self.path.open("rb") as stream:
+            stream.seek(self.offset)
+            for line in stream:
+                if not line.endswith(b"\n"):
+                    break
+                self.offset += len(line)
+                try:
+                    self.apply(json.loads(line))
+                except (ValueError, TypeError, KeyError):
+                    continue
+
+    def touch(self, path, action):
+        if path:
+            self.files.pop(path, None)
+            self.files[path] = action
+
+    def apply(self, event):
+        p = event.get("payload") or {}
+        kind = p.get("type")
+        category = event.get("type")
+        if category == "session_meta":
+            self.meta = p
+        elif category == "turn_context":
+            self.model = p.get("model", self.model)
+        elif category == "token_usage_record":
+            usage = p.get("turn_token_usage") or {}
+            for source, target in (("thread_token_usage", "total_token_usage"), ("usage", "last_token_usage")):
+                if p.get(source):
+                    self.info[target] = p[source]
+            self.turn_output = usage.get("output_tokens")
+        elif category == "response_item" and kind in ("function_call", "custom_tool_call"):
+            self.tools[p.get("name", "tool")] += 1
+            self.turn_tools += 1
+        elif category == "event_msg":
+            if kind == "token_count":
+                self.info = p.get("info") or self.info
+                self.limits = p.get("rate_limits") or self.limits
+            elif kind == "task_started":
+                self.working = True
+                self.turn_output = None
+                self.turn_tools = 0
+            elif kind in ("task_complete", "turn_aborted"):
+                self.working = False
+                self.turn_count += 1
+                ms = p.get("duration_ms")
+                duration = f"{ms/1000:.1f}s" if isinstance(ms, (float, int)) else "—"
+                self.last_duration = duration
+                state = "finished" if kind == "task_complete" else "interrupted"
+                self.history.appendleft(f"#{self.turn_count}  {event.get('timestamp','')[11:19]} UTC  {state}  {duration}  {self.turn_tools} tools  {number(self.turn_output)} out")
+            elif kind in ("item_started", "item_completed"):
+                self.item(p.get("item") or {}, kind == "item_completed")
+
+    def item(self, item, completed):
+        kind = item.get("type")
+        if kind == "CommandExecution":
+            argv = item.get("command") or []
+            command = (argv[-1] if len(argv) >= 3 and argv[-2] in ("-c", "-lc") else shlex.join(argv)) if isinstance(argv, list) else argv
+            key = item.get("id")
+            if key:
+                for old in list(self.commands):
+                    if old[0] == key:
+                        self.commands.remove(old)
+                        break
+            code = item.get("exit_code")
+            status = f"exit {code}" if code is not None else item.get("status", "running")
+            self.commands.appendleft((key, f"[{status}] {command}"))
+            for entry in item.get("parsed_cmd") or []:
+                path = entry.get("path")
+                if completed and entry.get("type") == "read" and isinstance(path, str):
+                    self.touch(path, "read" if code == 0 else "read attempt")
+                    if code == 0 and Path(path).name == "SKILL.md":
+                        self.skills[Path(path).parent.name] += 1
+        elif kind == "FileChange" and completed:
+            changes = item.get("changes") or []
+            for change in changes:
+                path = change if isinstance(change, str) else change.get("path")
+                self.touch(path, item.get("status") or "file change")
+
+    def rows(self, tab, directory, git, width):
+        rows = []
+
+        def line(value, style="text"):
+            clean = "".join(c if c.isprintable() else " " for c in str(value))
+            for part in textwrap.wrap(clean, width) or [""]:
+                rows.append((part, style))
+
+        def heading(title):
+            rows.append((title.upper(), "heading"))
+
+        def field(label, value):
+            value = str(value)
+            gap = width - len(label) - len(value)
+            if gap >= 2:
+                line(label + " " * gap + value)
+            else:
+                line(label, "muted")
+                line(value)
+
+        def listing(title, items, empty):
+            heading(title)
+            if items:
+                for item in items:
+                    line(item)
+            else:
+                line(empty, "muted")
+
+        if tab == 0:
+            heading("Workspace")
+            line(directory)
+            field("Branch", git[0])
+            field("Model", self.model)
+
+        if tab in (0, 1):
+            heading("Context window")
+            used = (self.info.get("last_token_usage") or {}).get("total_tokens")
+            window = self.info.get("model_context_window") or self.meta.get("context_window")
+            if isinstance(used, int) and isinstance(window, int) and window > 0 and width >= 10:
+                ratio = used / window
+                percent = f"{ratio:.0%}"
+                size = max(1, width - len(percent) - 2)
+                filled = round(size * min(1, max(0, ratio)))
+                line("━" * filled + "─" * (size - filled) + "  " + percent, "meter")
+            line(f"{number(used)} / {number(window)} tokens")
+            heading("Token usage")
+            total = self.info.get("total_token_usage") or {}
+            for label, key in (("Input", "input_tokens"), ("Output", "output_tokens"),
+                               ("Cache read", "cached_input_tokens"), ("Cache write", "cache_write_input_tokens"),
+                               ("Reasoning", "reasoning_output_tokens")):
+                field(label, number(total.get(key)))
+            for key in ("primary", "secondary"):
+                limit = self.limits.get(key) or {}
+                if limit.get("used_percent") is not None:
+                    field(f"{limit.get('window_minutes', '?')} min limit", f"{limit['used_percent']}% used")
+
+        if tab == 1:
+            heading("Session totals")
+            for label, value in (("Cost", "unreported"), ("Tool calls", sum(self.tools.values())),
+                                 ("Finished turns", self.turn_count), ("Last turn", self.last_duration),
+                                 ("Session files", len(self.files))):
+                field(label, value)
+        if tab == 0:
+            for title, counts, empty in (("Skills", self.skills, "No recorded skill reads"),
+                                         ("Tools", self.tools, "No recorded tools")):
+                heading(title)
+                for name, count in counts.most_common():
+                    field(name, count)
+                if not counts:
+                    line(empty, "muted")
+        if tab in (0, 2):
+            files = [f"{action}  {path}" for path, action in reversed(self.files.items())]
+            listing("Recent files" if tab == 0 else "Session files", files[:4] if tab == 0 else files,
+                    "No recorded files yet")
+            if tab == 2:
+                heading("Git worktree")
+                for entry in git:
+                    line(entry)
+        if tab in (0, 3):
+            commands = [command for _, command in self.commands]
+            listing("Recent commands" if tab == 0 else "Commands", commands[:3] if tab == 0 else commands,
+                    "No recorded commands yet")
+        if tab == 4:
+            heading("Session")
+            line(directory)
+            field("ID", self.meta.get("id", "—"))
+            field("Started", self.meta.get("timestamp", "—"))
+            listing("Turns · newest first", self.history, "No finished turns yet")
+        return rows
+
+
+def palette():
+    styles = {"text": 0, "heading": curses.A_BOLD, "meter": curses.A_BOLD,
+              "muted": curses.A_NORMAL, "active": curses.A_REVERSE | curses.A_BOLD}
+    styles.update(border=0, status=curses.A_BOLD)
+    if curses.has_colors():
+        rich = curses.COLORS >= 256
+        background = 16 if rich else curses.COLOR_BLACK
+        white = 231 if rich else curses.COLOR_WHITE
+        colors = {
+            "text": (white, background),
+            "muted": (white, background),
+            "border": (69 if rich else curses.COLOR_CYAN, background),
+            "heading": (87 if rich else curses.COLOR_CYAN, background),
+            "meter": (120 if rich else curses.COLOR_GREEN, background),
+            "status": (222 if rich else curses.COLOR_YELLOW, background),
+            "active": (background, 117 if rich else curses.COLOR_CYAN),
+        }
+        for pair, (role, (foreground, backdrop)) in enumerate(colors.items(), 1):
+            try:
+                curses.init_pair(pair, foreground, backdrop)
+                weight = curses.A_BOLD if role in ("heading", "meter", "status", "active") else 0
+                styles[role] = weight | curses.color_pair(pair)
+            except curses.error:
+                continue
+    return styles
+
+
+def panel_rows(rows, width):
+    """Frame each section after wrapping its contents to the panel interior."""
+    framed = []
+    for content, role in rows:
+        if role == "heading":
+            if framed:
+                framed.append(("╰" + "─" * (width - 2) + "╯", "", "border"))
+            title = (" " + content + " ")[:width - 3]
+            framed.append(("╭─", title + "─" * (width - 3 - len(title)) + "╮", "heading"))
+        else:
+            framed.append(("│", content, role))
+    framed.append(("╰" + "─" * (width - 2) + "╯", "", "border"))
+    return framed
+
+
+def dashboard(screen, pid, attached_log=None):
+    screen.keypad(True)
+    screen.timeout(300)
+    styles = palette()
+    screen.bkgd(" ", styles["text"])
+    try:
+        curses.curs_set(0)
+    except curses.error:
+        pass
+    tab = offset = 0
+    session = Session()
+    next_refresh = next_git = 0
+    git_directory = None
+    process = Path("/proc") / str(pid)
+    while process.exists():
+        if time.monotonic() >= next_refresh:
+            try:
+                directory = os.readlink(process / "cwd")
+            except FileNotFoundError:
+                break
+            path = attached_log or rollout(pid, session.path)
+            if path and path != session.path:
+                session = Session(path)
+            next_refresh = time.monotonic() + 2
+        try:
+            session.refresh()
+        except OSError:
+            pass
+        directory = session.meta.get("cwd") or directory
+        if directory != git_directory or time.monotonic() >= next_git:
+            git = project_status(directory)
+            git_directory = directory
+            next_git = time.monotonic() + 2
+        height, width = screen.getmaxyx()
+        width = max(1, width - 1)
+        screen.erase()
+
+        def write(row, col, text, style=0):
+            if row < height and col < width:
+                try:
+                    screen.addnstr(row, col, text, width-col, style)
+                except curses.error:
+                    pass
+
+        pad = 1 if width >= 16 else 0
+        inner = max(1, width - 2 * pad)
+        state = ("Working" if session.working else "Idle") if session.meta else "Waiting"
+        title = "Codex"
+        write(0, pad, title, styles["heading"])
+        if inner >= len(title) + len(state) + 4:
+            write(0, width - pad - len(state) - 2, "● " + state,
+                  styles["meter"] if session.working else styles["status"])
+
+        # Keep every shortcut on one line, expanding its label as space permits.
+        labels = [f" {i} {name} " for i, name in enumerate(TABS, 1)]
+        if sum(map(len, labels)) > inner:
+            labels = [f" {i} {name} " if i == tab + 1 else f" {i} "
+                      for i, name in enumerate(TABS, 1)]
+        if sum(map(len, labels)) > inner:
+            labels = [str(i) for i in range(1, 6)]
+        col = pad
+        for index, label in enumerate(labels):
+            write(1, col, label, styles["active"] if index == tab else styles["muted"])
+            col += len(label)
+
+        panel_width = max(4, inner)
+        rows = session.rows(tab, directory, git, max(1, panel_width - 4))
+        body = panel_rows(rows, panel_width)
+        start = 3 if height >= 12 else 2
+        page = max(1, height - start - 1)
+        offset = min(max(0, offset), max(0, len(body) - page))
+        for row, (edge, content, role) in enumerate(body[offset:offset + page], start):
+            write(row, pad, edge, styles["border"])
+            if edge == "│":
+                write(row, pad + panel_width - 1, "│", styles["border"])
+            write(row, pad + 2, content, styles[role])
+        position = f"{offset + 1}–{min(offset + page, len(body))}/{len(body)}"
+        hint = "1–5 tabs   ↑↓ scroll"
+        if len(hint) + len(position) + 2 > inner:
+            hint = "↑↓"
+        write(height - 1, pad, hint, styles["muted"])
+        if len(hint) + len(position) < inner:
+            write(height - 1, width - pad - len(position), position, styles["muted"])
+        key = screen.getch()
+        if ord("1") <= key <= ord("5"):
+            tab, offset = key-ord("1"), 0
+        elif key in (9, curses.KEY_RIGHT, curses.KEY_LEFT):
+            tab, offset = (tab + (-1 if key == curses.KEY_LEFT else 1)) % len(TABS), 0
+        elif key in (curses.KEY_DOWN, curses.KEY_UP, curses.KEY_NPAGE, curses.KEY_PPAGE):
+            offset += {curses.KEY_DOWN: 1, curses.KEY_UP: -1, curses.KEY_NPAGE: page, curses.KEY_PPAGE: -page}[key]
+
+
+if __name__ == "__main__":
+    # An already-running client can use a separate app-server process for its log.
+    attached_log = Path(sys.argv[2]) if len(sys.argv) > 2 else None
+    curses.wrapper(dashboard, int(sys.argv[1]), attached_log)

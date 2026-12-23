@@ -1,0 +1,297 @@
+<div align="center">
+
+<img src="assets/background/ai-chip-flow.gif" alt="The ccode boot animation: data flowing through a chip" width="640">
+
+# ccode
+
+**A workspace for [Claude Code](https://code.claude.com/docs/en/overview) that picks the right model for each question.**
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![Platforms](https://img.shields.io/badge/platforms-Windows%20(WSL)%20%7C%20Linux%20%7C%20macOS-informational)
+
+[Install](#install) · [Usage](#usage) · [How models are chosen](#how-models-are-chosen) · [Troubleshooting](#troubleshooting) · [Uninstall](#uninstall)
+
+</div>
+
+## What you get
+
+- **Automatic model choice.** Quick questions go to Haiku, everyday coding to Sonnet, and complex or new work to Opus.
+- **Parallel helpers.** Up to three subagents work at the same time on independent parts of a task.
+- **A three-part window** on Windows Terminal: the chat, a normal terminal, and a live list of the models at work.
+- **A dashboard** (`/hud`) with metrics, files, commands and history.
+- **An engineering mentor** (`/engineering-mentor`) that makes sure you understand a change before Claude writes it. See [docs/mentor.md](docs/mentor.md).
+- **Codex support** through the `letscode` launcher. See [docs/codex.md](docs/codex.md).
+
+Plain `claude` keeps its own models and look. The model choice, helpers and dashboard only work in sessions you start with `ccode`.
+
+```
+┌──────────────────────────────┬───────────────────────┐
+│                              │ you@pc:~/project$     │
+│                              │                       │
+│  Claude chat                 ├───────────────────────┤
+│                              │ 5h limit: 34% used    │
+│                              │ Opus 5.6     main ●   │
+│                              │ Sonnet 5.6   sub  ●   │
+│                              │ Haiku 5.5    idle ○   │
+└──────────────────────────────┴───────────────────────┘
+```
+
+### Supported systems
+
+| | Windows (WSL 2) | Linux | macOS |
+|---|:---:|:---:|:---:|
+| Automatic model choice, helpers, `/hud` | ✅ | ✅ | ✅ |
+| Engineering mentor | ✅ | ✅ | ✅ |
+| Boot screen | ✅ | ✅ | ✅ |
+| Three-part window with the live model list | ✅ | – | – |
+
+On Linux and macOS, `ccode` runs in your current terminal. Windows without WSL is not supported.
+
+## Install
+
+You need:
+
+- [Claude Code](https://code.claude.com/docs/en/setup) 2.1.357 or later, signed in, with access to Haiku, Sonnet and Opus
+- `git`, `bash` and Python 3.9 or later
+- Optional: [Pillow](https://pypi.org/project/pillow/), for the boot animation (without it you see text only)
+
+### Windows
+
+ccode runs inside WSL and opens its window in Windows Terminal.
+
+1. In **PowerShell as administrator**, install WSL, then restart your PC. Skip this if you already have it.
+
+   ```powershell
+   wsl --install
+   ```
+
+2. Install [Windows Terminal](https://aka.ms/terminal) if you don't have it. Windows 11 includes it.
+3. Open your Linux distribution (for example Ubuntu) and run:
+
+   ```bash
+   sudo apt update && sudo apt install -y git curl python3 python3-pil
+   curl -fsSL https://claude.ai/install.sh | bash
+   ```
+
+4. Open a new Linux terminal, run `claude` once to sign in, and quit it. Then:
+
+   ```bash
+   git clone https://github.com/mtechraw/ccode-setup.git
+   cd ccode-setup
+   ./install.sh
+   ```
+
+5. Restart Windows Terminal, open your Linux distribution, and run `ccode`.
+
+### Linux
+
+1. Install the tools. On Debian or Ubuntu:
+
+   ```bash
+   sudo apt update && sudo apt install -y git curl python3 python3-pil
+   ```
+
+   On Fedora use `sudo dnf install git curl python3 python3-pillow`, and on Arch `sudo pacman -S git curl python python-pillow`.
+
+2. Install Claude Code, then run `claude` once to sign in:
+
+   ```bash
+   curl -fsSL https://claude.ai/install.sh | bash
+   ```
+
+3. Install ccode:
+
+   ```bash
+   git clone https://github.com/mtechraw/ccode-setup.git
+   cd ccode-setup
+   ./install.sh
+   ```
+
+4. Open a new terminal and run `ccode`.
+
+### macOS
+
+1. Install Apple's command line tools, which include `git` and Python 3:
+
+   ```bash
+   xcode-select --install
+   ```
+
+2. Install Claude Code, then run `claude` once to sign in:
+
+   ```bash
+   curl -fsSL https://claude.ai/install.sh | bash
+   ```
+
+3. Install ccode:
+
+   ```bash
+   git clone https://github.com/mtechraw/ccode-setup.git
+   cd ccode-setup
+   ./install.sh
+   ```
+
+4. If the installer says `~/.local/bin` is not on your PATH, add it:
+
+   ```bash
+   echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
+   ```
+
+5. Optional, for the boot animation: `python3 -m pip install --user pillow`
+6. Open a new terminal and run `ccode`.
+
+### What the installer changes
+
+| Change | Where |
+|---|---|
+| Adds this repository as a plugin marketplace and installs both plugins | Claude Code's user settings |
+| Adds one read-only permission for the mentor's own files | `~/.claude/settings.json` (backup: `settings.json.bak-ccode`) |
+| Installs `ccode`, `ccode-boot`, `ccode-models`, `letscode`, `letscode-hud` | `~/.local/bin` (an existing `ccode` or `letscode` is saved as `.bak`) |
+| Installs FiraCode Nerd Font | your user fonts; no administrator rights needed |
+| Sets up the mentor for Codex, if Codex is installed | `~/.agents/skills` and `~/.codex` |
+| On WSL, adds Windows Terminal profiles, and sets white-on-black colors and the font for your Linux profile | a separate Terminal fragment; your Terminal `settings.json` is not edited |
+
+You can run it again safely. Options:
+
+| Option | Effect |
+|---|---|
+| `--skip-codex` | Leaves Codex alone |
+| `--skip-plugins` | Installs only the launchers, font and Terminal profiles |
+| `--local` | Loads the plugins from the cloned folder instead of GitHub |
+
+<details>
+<summary><b>Install only the plugins, by hand</b></summary>
+
+In Claude Code:
+
+```
+/plugin marketplace add mtechraw/ccode-setup
+/plugin install ccode-hud@ccode-setup
+/plugin install engineering-mentor@ccode-setup
+```
+
+Install just one of them if that's all you want. `ccode-hud` only works in sessions started by the `ccode` launcher, so also copy `extras/ccode`, `extras/ccode-boot` and `extras/ccode-models` to a folder on your PATH.
+
+To offer the plugins to everyone who opens a shared project, merge [`extras/team-project-settings.json`](extras/team-project-settings.json) into its `.claude/settings.json`.
+
+</details>
+
+## Usage
+
+```bash
+ccode                      # start in the current folder
+ccode "fix the login bug"  # start with a question
+ccode --resume             # any claude option works
+ccode --model opus         # always use this model
+ccode -p "summarize this"  # plain claude, no window
+```
+
+In the chat:
+
+| Command | What it does |
+|---|---|
+| `/route` | Shows the current model choice |
+| `/route haiku`, `/route sonnet`, `/route opus` | Uses that model for every question |
+| `/route auto` | Lets ccode choose again |
+| `/hud` | Opens or closes the dashboard |
+| `/engineering-mentor` | Starts a mentor task; `/engineering-mentor off` ends it |
+
+### The window on Windows
+
+- **Terminal:** a normal shell in the same folder. It stays open when the chat ends; close it with `exit`.
+- **Model list:** the model on the chat (`main`) and on helpers (`sub`), what each has used in this session, and why the model was picked. It closes with the chat. The 5h limit is one figure for your whole account, because Claude Code doesn't report it per model.
+
+Your folder and arguments carry over to the new window. Environment variables set only in that shell don't; use `CCODE_NO_PANES=1` when you need them.
+
+### Settings
+
+| Variable | Effect |
+|---|---|
+| `CCODE_NO_PANES=1` | Stays in the current terminal, without side panes |
+| `CCODE_NO_BOOT=1` | Skips the boot screen (any key also skips it) |
+| `CCODE_BOOT_GIF=<file>` | Plays your own GIF |
+
+## How models are chosen
+
+Haiku rates each question you type, usually in under a second:
+
+| Your message | Model |
+|---|---|
+| A quick question, a lookup, one simple command | Haiku |
+| Everyday coding: a small change, explaining or debugging one file | Sonnet, or Opus if Opus already has this chat loaded (switching would cost more) |
+| A new feature, a design, a hard bug, work across many files | Opus |
+| "yes" or "go on" | Opus after a plan, otherwise the model already working |
+| A slash command, or no rating within 3 seconds | Opus |
+
+- If a question turns out harder than it looked, the model hands over to a stronger one during the turn.
+- In a chat over 90,000 tokens the model never moves down, because loading the chat into another model costs more than it saves.
+- For independent parts of a task, up to three helpers run at once: `quick` (Haiku), `builder` (Sonnet) and `expert` (Opus).
+- During a mentor task the choice is off, and your own `/model` answers.
+
+**Privacy and cost:** a rating sends the start and end of your question and the end of the last answer to Haiku, through your own Claude account. It counts toward your usage. The project has no telemetry, and the model list is a private file in `~/.local/state/ccode` that never contains your messages.
+
+## Update
+
+```bash
+cd ccode-setup
+git pull
+./install.sh
+```
+
+Then close open `ccode` windows and start `ccode` again. They keep the old version until you do.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `ccode: command not found` | Add `export PATH="$HOME/.local/bin:$PATH"` to `~/.bashrc` (or `~/.zshrc`) and open a new terminal. |
+| The model list says there's no data | Run `claude plugin update ccode-hud@ccode-setup`, close the window and run `ccode` again. |
+| "No Windows Terminal here" | Expected on Linux, on macOS and over SSH. Set `CCODE_NO_PANES=1` to hide the message. |
+| The boot screen shows only text | Install Pillow: `python3-pil` with `apt`, or `python3 -m pip install --user pillow`. |
+| Symbols look wrong | Choose **FiraCode Nerd Font** in your terminal's settings. |
+
+## Uninstall
+
+```bash
+claude plugin uninstall ccode-hud@ccode-setup
+claude plugin uninstall engineering-mentor@ccode-setup
+claude plugin marketplace remove ccode-setup
+rm -f ~/.local/bin/ccode ~/.local/bin/ccode-boot ~/.local/bin/ccode-models
+rm -rf ~/.local/state/ccode ~/.local/share/ccode
+```
+
+On Windows, also delete the folder `%LOCALAPPDATA%\Microsoft\Windows Terminal\Fragments\ccode`. For Codex, see [docs/codex.md](docs/codex.md#uninstall).
+
+## Development
+
+```
+extras/                      launchers, boot screen, model list and their tests
+plugins/ccode-hud/           model choice, helpers and dashboard (TypeScript)
+plugins/engineering-mentor/  mentor skill, rules and gate hook
+install.sh                   the installer
+```
+
+Run the tests:
+
+```bash
+claude plugin test plugins/ccode-hud
+python3 -I extras/tests/test_ccode.py
+python3 -I extras/tests/test_ccode_models.py
+python3 -I plugins/engineering-mentor/tests/test_mentor_gate.py
+```
+
+`./install.sh --local` loads the plugins from your clone, so your edits apply the next time you start `ccode`. Issues and pull requests are welcome.
+
+**Works well with:** [agent-skills](https://github.com/addyosmani/agent-skills) (`/plugin marketplace add addyosmani/agent-skills`, then `/plugin install agent-skills@addy-agent-skills`) and `superpowers` (`/plugin install superpowers@anthropic-plugin-directory`).
+
+There is also an optional status line, which needs Node.js: copy [`extras/statusline.sh`](extras/statusline.sh) to `~/.claude/`, make it executable, and add this to `~/.claude/settings.json`:
+
+```json
+"statusLine": { "type": "command", "command": "~/.claude/statusline.sh", "padding": 2 }
+```
+
+## License
+
+[MIT](LICENSE) © Mukesh Rawat. FiraCode Nerd Font is included under the [SIL Open Font License 1.1](assets/fonts/LICENSE-OFL.txt).
+
+This is an independent project. It is not affiliated with or endorsed by Anthropic or OpenAI.

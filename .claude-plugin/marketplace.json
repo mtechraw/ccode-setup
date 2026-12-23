@@ -1,0 +1,17 @@
+{
+  "name": "ccode-setup",
+  "owner": { "name": "Mukesh Rawat" },
+  "metadata": { "description": "Claude Code setup: the ccode workspace with automatic model choice, and an engineering mentor" },
+  "plugins": [
+    {
+      "name": "engineering-mentor",
+      "source": "./plugins/engineering-mentor",
+      "description": "Human-first engineering mentor skill (S0-S10 workflow, manual activation only) plus its global rules and gate hook"
+    },
+    {
+      "name": "ccode-hud",
+      "source": "./plugins/ccode-hud",
+      "description": "ccode workspace: picks Haiku, Sonnet or Opus for each question, runs helpers in parallel, and adds a /hud dashboard"
+    }
+  ]
+}

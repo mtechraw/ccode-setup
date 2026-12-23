@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Restore the calling shell's directory and arguments inside the themed window.
+if [[ ${1:-} == --ccode-window && ${2:-} =~ ^ccode-[0-9]+-[0-9]+$ && $# == 3 ]]; then
+  window=$2
+  mapfile -d '' -t launch < <(printf '%s' "$3" | base64 --decode)
+  cd -- "${launch[0]}" || exit 1
+  set -- "${launch[@]:1}"
+  CCODE_WT_PROFILE=1
+fi
+
+# Keep batch commands and redirected input/output usable as plain Codex.
+if [[ ! -t 0 || ! -t 1 ]]; then exec codex "$@"; fi
+case "${1:-}" in
+  exec|e|review|login|logout|mcp|plugin|app-server|completion|update|doctor|sandbox|debug|features|help|--help|-h|--version|-V)
+    exec codex "$@" ;;
+esac
+
+# Windows Terminal owns both panes. Pass only simple identifiers through cmd.exe.
+sidebar_args=()
+self="$(realpath "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")" # older macOS has no realpath
+bin_dir="$(cd "$(dirname "$self")" && pwd)"
+hud="$bin_dir/letscode-hud"
+if [[ -n ${WSL_DISTRO_NAME:-} && -z ${SSH_CONNECTION:-} ]] && command -v cmd.exe >/dev/null; then
+  user=$(id -un)
+  if [[ $bin_dir =~ ^/[a-zA-Z0-9_./\ -]+$ && $user =~ ^[a-zA-Z0-9_.-]+$ && $WSL_DISTRO_NAME =~ ^[a-zA-Z0-9_.\ -]+$ ]]; then
+    if [[ ${CCODE_WT_PROFILE:-0} != 1 ]]; then
+      window="ccode-$$-$RANDOM"
+      # cmd.exe and wt both parse command-line punctuation. Transfer the exact
+      # arguments as data, including empty strings, quotes, and semicolons.
+      payload=$(printf '%s\0' "$PWD" "$@" | base64 -w0)
+      if (( ${#payload} < 7000 )) && (cd /mnt/c && cmd.exe /d /c wt.exe -w "$window" new-tab -p Codex \
+        wsl.exe -d "$WSL_DISTRO_NAME" -u "$user" --exec /bin/bash -li "$bin_dir/letscode" --ccode-window "$window" "$payload"); then
+        exit 0
+      fi
+      echo "Could not open the Codex window. Continuing in this terminal." >&2
+    fi
+    if [[ ${CCODE_NO_HUD:-0} != 1 && -x $hud && ( ${CCODE_WT_PROFILE:-0} == 1 || -n ${WT_SESSION:-} ) ]]; then
+      if (cd /mnt/c && cmd.exe /d /c wt.exe -w "${window:-0}" split-pane -V --size 0.32 -p '{ec148e17-6952-41a3-832b-d903355a0a9c}' \
+        wsl.exe -d "$WSL_DISTRO_NAME" -u "$user" --exec "$hud" "$$" ';' move-focus left); then
+        if [[ $(codex --help) == *--no-daemon* ]]; then sidebar_args+=(--no-daemon); fi
+      else
+        echo "Windows Terminal could not open the Codex sidebar." >&2
+      fi
+    fi
+  else
+    echo "Could not start the Codex window with this installation path or WSL identity." >&2
+  fi
+fi
+CCODE_BOOT_LABEL=letscode "$bin_dir/ccode-boot"
+exec codex "${sidebar_args[@]}" "$@"

@@ -1,0 +1,258 @@
+#!/usr/bin/env python3
+"""ccode boot screen: plays the AI-chip data-flow GIF centred at full brightness for 5 seconds, with a
+progress bar and a boot line centred just below it, then hands the terminal back to Claude Code (or Codex, via letscode).
+
+On terminals with sixel graphics (Windows Terminal 1.22+, WezTerm, foot, xterm -ti vt340) the GIF is drawn
+at real pixel resolution. Elsewhere it falls back to ▀ half blocks, which look softer.
+Any key skips it. It is skipped when stdout is not a terminal or CCODE_NO_BOOT=1.
+The GIF comes from $CCODE_BOOT_GIF, else ~/.local/share/ccode/ai-chip-flow.gif.
+Without Pillow (python3 -m pip install pillow) it shows the text only.
+"""
+import os
+import re
+import select
+import shutil
+import signal
+import sys
+import time
+
+DURATION = 5.0
+FRAME_MS = 60
+IMAGE_SHARE = 0.6  # the image spans this share of the window width
+COLORS = 128  # sixel palette size: enough for the gradients, small enough to stay fast
+GIF = os.environ.get("CCODE_BOOT_GIF") or os.path.expanduser("~/.local/share/ccode/ai-chip-flow.gif")
+LINES = [
+    "Waking up the neurons…",
+    "Untangling a few billion parameters…",
+    "Teaching tokens to queue politely…",
+    "Negotiating with the context window…",
+    "Calibrating sarcasm module… 2% (as designed)",
+    "Routing data through the chip…",
+    "Ready. Let's build something.",
+]
+LABEL = os.environ.get("CCODE_BOOT_LABEL") or "ccode"  # letscode sets "letscode"
+
+
+def _accent():
+    """Override the white progress bar with CCODE_BOOT_ACCENT as "r,g,b"."""
+    try:
+        r, g, b = (int(v) for v in os.environ["CCODE_BOOT_ACCENT"].split(","))
+        return (r, g, b)
+    except Exception:
+        return WHITE
+
+
+WHITE = (255, 255, 255)
+ACCENT = _accent()
+
+ESC = "\x1b["
+
+
+def fg(rgb):
+    return f"{ESC}38;2;{rgb[0]};{rgb[1]};{rgb[2]}m"
+
+
+def query(seq, pattern, timeout=0.25):
+    """Sends a terminal query and returns the regex match on its reply, or None if none arrives in time."""
+    os.write(sys.stdout.fileno(), seq.encode())
+    reply, end = b"", time.monotonic() + timeout
+    while time.monotonic() < end:
+        if select.select([sys.stdin], [], [], max(0.0, end - time.monotonic()))[0]:
+            reply += os.read(sys.stdin.fileno(), 256)
+            found = re.search(pattern, reply)
+            if found:
+                return found
+    return None
+
+
+def load_frames():
+    """Returns (PIL module, list of RGB frames, frame durations in ms), or None if it can't."""
+    try:
+        from PIL import Image, ImageSequence
+        im = Image.open(GIF)
+        frames, durations = [], []
+        for frame in ImageSequence.Iterator(im):
+            frames.append(frame.convert("RGB"))
+            durations.append(frame.info.get("duration") or FRAME_MS)
+        return Image, frames, durations
+    except Exception:
+        return None
+
+
+# ---------------------------------------------------------------- sixel
+
+_ADD63 = bytes(min(b + 63, 255) for b in range(256))
+_RUN = re.compile(rb"(.)\1{3,}")
+
+
+def sixel(img, Image, palette_img):
+    """Encodes an RGB image as a sixel string using the shared palette (one row band of 6 pixels at a time).
+
+    Per band and colour, each pixel row becomes a byte string of its bit (1, 2, 4 … 32) or 0, and the six rows
+    are summed as big integers. No bit overlaps, so the sum is the OR, and the work stays in C."""
+    w, h = img.size
+    q = img.quantize(palette=palette_img, dither=Image.Dither.NONE)
+    raw = q.tobytes()
+    pal = palette_img.getpalette()
+    out = [f'\x1bP0;1;0q"1;1;{w};{h}']
+    for i in range(min(COLORS, len(pal) // 3)):
+        r, g, b = pal[3 * i: 3 * i + 3]
+        out.append(f"#{i};2;{r * 100 // 255};{g * 100 // 255};{b * 100 // 255}")
+    tables = {}
+    for top in range(0, h, 6):
+        rows = [raw[(top + k) * w: (top + k + 1) * w] for k in range(min(6, h - top))]
+        present = set().union(*(set(row) for row in rows))
+        band = []
+        for c in present:
+            acc = 0
+            for k, row in enumerate(rows):
+                table = tables.get((c, k))
+                if table is None:
+                    table = tables[(c, k)] = bytes((1 << k) if v == c else 0 for v in range(256))
+                acc += int.from_bytes(row.translate(table), "big")
+            line = acc.to_bytes(w, "big").translate(_ADD63)
+            line = _RUN.sub(lambda m: b"!%d%c" % (len(m.group(0)), m.group(1)[0]), line)
+            band.append(b"#%d" % c + line)
+        out.append(b"$".join(band).decode("latin-1") + "-")
+    out.append("\x1b\\")
+    return "".join(out)
+
+
+# ---------------------------------------------------------------- half blocks (fallback)
+
+def half_blocks(img, left, top):
+    """Draws the image with ▀ half blocks at (left, top) cells: each cell shows two pixels (top = fg, bottom = bg)."""
+    px = img.load()
+    w, h = img.size
+    out = []
+    for y in range(h // 2):
+        out.append(f"{ESC}{top + y};{left}H")
+        last = None
+        for x in range(w):
+            a, b = px[x, 2 * y], px[x, 2 * y + 1]
+            if (a, b) != last:
+                out.append(f"{ESC}38;2;{a[0]};{a[1]};{a[2]};48;2;{b[0]};{b[1]};{b[2]}m")
+                last = (a, b)
+            out.append("▀")
+        out.append(f"{ESC}0m")
+    return "".join(out)
+
+
+# ---------------------------------------------------------------- layout
+
+def layout(cols, rows, cell_w, cell_h, aspect):
+    """Image size in cells and its top-left cell, centred, leaving 4 rows below for the bar and the boot line."""
+    img_cols = max(10, int(cols * IMAGE_SHARE))
+    img_rows = round(img_cols * cell_w / aspect / cell_h)
+    if img_rows > rows - 5:
+        img_rows = max(2, rows - 5)
+        img_cols = max(10, round(img_rows * cell_h * aspect / cell_w))
+    left = (cols - img_cols) // 2 + 1
+    top = max(1, (rows - img_rows - 4) // 2 + 1)
+    return img_cols, img_rows, left, top
+
+
+def status(cols, row, elapsed):
+    """The progress bar and the boot line, centred on `row` and `row + 2`."""
+    share = min(elapsed / DURATION, 1.0)
+    line = LINES[min(int(share * len(LINES)), len(LINES) - 1)][: max(0, cols - 2)]
+    bar_w = max(10, min(40, cols - 20))
+    done = round(bar_w * share)
+    label = f"{LABEL}  "
+    pct = f" {round(share * 100):3d}%"
+    bar_left = max(1, (cols - (len(label) + bar_w + len(pct))) // 2 + 1)
+    text_left = max(1, (cols - len(line)) // 2 + 1)
+    return (
+        f"{ESC}{row};1H{ESC}2K{ESC}{row};{bar_left}H{ESC}1m{fg(ACCENT)}{label}{ESC}22m"
+        f"{fg(ACCENT)}{'━' * done}{fg((60, 60, 60))}{'━' * (bar_w - done)}{fg(WHITE)}{pct}"
+        f"{ESC}{row + 2};1H{ESC}2K{ESC}{row + 2};{text_left}H{fg(WHITE)}{line}{ESC}0m"
+    )
+
+
+def key_pressed():
+    return bool(select.select([sys.stdin], [], [], 0)[0]) and bool(os.read(sys.stdin.fileno(), 64))
+
+
+def main():
+    if os.environ.get("CCODE_NO_BOOT") == "1" or not sys.stdout.isatty():
+        return
+    start = time.monotonic()
+
+    tty_state = None
+    if sys.stdin.isatty():
+        import termios
+        import tty
+        tty_state = termios.tcgetattr(sys.stdin)
+        tty.setcbreak(sys.stdin.fileno())
+
+    def restore(*_):
+        sys.stdout.write(f"{ESC}0m{ESC}?25h{ESC}?1049l")
+        sys.stdout.flush()
+        if tty_state is not None:
+            import termios
+            termios.tcsetattr(sys.stdin, termios.TCSADRAIN, tty_state)
+
+    def on_signal(*_):
+        restore()
+        sys.exit(130)
+
+    signal.signal(signal.SIGINT, on_signal)
+    signal.signal(signal.SIGTERM, on_signal)
+    sys.stdout.write(f"{ESC}?1049h{ESC}?25l{ESC}48;2;0;0;0m{ESC}2J")
+    sys.stdout.flush()
+    try:
+        # Sixel support (primary device attributes list 4) and the cell size in pixels (XTWINOPS 16).
+        use_sixel, cell_w, cell_h = False, 10, 20
+        forced = os.environ.get("CCODE_BOOT_SIXEL")  # "1" forces sixel, "0" forces half blocks
+        if forced == "1":
+            use_sixel = True
+        elif tty_state is not None and forced != "0":
+            da = query(f"{ESC}c", rb"\x1b\[\?([\d;]*)c")
+            use_sixel = bool(da) and "4" in da.group(1).decode().split(";")
+        if use_sixel and tty_state is not None:
+            size = query(f"{ESC}16t", rb"\x1b\[6;(\d+);(\d+)t")
+            if size:
+                cell_h, cell_w = int(size.group(1)), int(size.group(2))
+
+        loaded = load_frames()
+        palette_img = None
+        if loaded and use_sixel:
+            Image, frames, _ = loaded
+            palette_img = frames[len(frames) // 2].quantize(colors=COLORS)
+
+        index, cache, size_key = 0, {}, None
+        while True:
+            frame_start = time.monotonic()
+            elapsed = frame_start - start
+            if elapsed >= DURATION or (tty_state is not None and key_pressed()):
+                break
+            cols, rows = shutil.get_terminal_size((100, 30))
+            delay, frame_out = FRAME_MS, ""
+            aspect = loaded[1][0].size[0] / loaded[1][0].size[1] if loaded else 16 / 9
+            img_cols, img_rows, left, top = layout(cols, rows, cell_w, cell_h, aspect)
+            if (cols, rows) != size_key:
+                size_key, cache = (cols, rows), {}
+                sys.stdout.write(f"{ESC}48;2;0;0;0m{ESC}2J")
+            if loaded and rows > 6:
+                Image, frames, durations = loaded
+                i = index % len(frames)
+                if i not in cache:
+                    if use_sixel:
+                        w, h = img_cols * cell_w, img_rows * cell_h
+                        cache[i] = f"{ESC}{top};{left}H" + sixel(frames[i].resize((w, h), Image.LANCZOS), Image, palette_img)
+                    else:
+                        cache[i] = half_blocks(frames[i].resize((img_cols, img_rows * 2), Image.LANCZOS), left, top)
+                frame_out = cache[i]
+                delay = durations[i]
+                index += 1
+            sys.stdout.write(frame_out + status(cols, top + img_rows + 1, elapsed))
+            sys.stdout.flush()
+            # Encoding a new frame eats into its delay, so the animation keeps its pace on the first loop.
+            now = time.monotonic()
+            time.sleep(max(0.0, min(delay / 1000 - (now - frame_start), DURATION - (now - start))))
+    finally:
+        restore()
+
+
+if __name__ == "__main__":
+    main()

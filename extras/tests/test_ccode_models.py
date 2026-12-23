@@ -1,0 +1,204 @@
+#!/usr/bin/env python3
+"""Tests for extras/ccode-models. Run: python3 -I extras/tests/test_ccode_models.py"""
+import copy
+import fcntl
+import importlib.machinery
+import importlib.util
+import json
+import os
+import pty
+import re
+import select
+import struct
+import subprocess
+import sys
+import tempfile
+import termios
+import time
+import unittest
+from datetime import datetime
+
+SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "ccode-models")
+sys.dont_write_bytecode = True
+loader = importlib.machinery.SourceFileLoader("ccode_models", SCRIPT)
+spec = importlib.util.spec_from_loader("ccode_models", loader)
+models = importlib.util.module_from_spec(spec)
+loader.exec_module(models)
+
+NOW = 1_800_000_000.0  # seconds
+RESET = datetime.fromtimestamp(NOW).astimezone().replace(hour=14, minute=30).isoformat()
+STATE = {
+    "version": 1,
+    "updatedAt": NOW * 1000,
+    "fiveHour": {"percentUsed": 34, "resetsAt": RESET},
+    "route": {"mode": "auto", "reason": "complex"},
+    "main": {"model": "claude-opus-5-6", "isWorking": True},
+    "agents": [
+        {"id": "a1", "model": "claude-sonnet-5-6", "label": "writing tests", "isWorking": True, "endedAt": None},
+    ],
+    "tokens": {"claude-opus-5-6": 42_000, "claude-sonnet-5-6": 12_000, "claude-haiku-5-5": 300},
+}
+
+
+def plain(lines):
+    return [re.sub(r"\x1b\[[0-9;]*m", "", line) for line in lines]
+
+
+def draw(state, width=50, now=NOW):
+    return plain(models.render(state, width, now))
+
+
+def changed(**fields):
+    return {**copy.deepcopy(STATE), **fields}
+
+
+class Render(unittest.TestCase):
+    def line(self, lines, text):
+        found = [line for line in lines if text in line]
+        self.assertTrue(found, f"{text!r} not in {lines}")
+        return found[0]
+
+    def test_shows_limit_roles_and_tokens(self):
+        lines = draw(STATE)
+        self.assertIn("34% used", self.line(lines, "5h limit:"))
+        self.line(lines, "resets 14:30")
+        opus = self.line(lines, "Opus 5.6")
+        self.assertIn("main ●", opus)
+        self.assertIn("working", self.line(lines, "42k"))
+        self.assertIn("sub", self.line(lines, "Sonnet 5.6"))
+        self.line(lines, "12k")
+        self.line(lines, "writing tests")
+        self.assertIn("idle ○", self.line(lines, "Haiku 5.5"))
+        self.line(lines, "complex")
+
+    def test_reset_time_in_utc_as_claude_code_writes_it(self):
+        lines = draw(changed(fiveHour={"percentUsed": 34, "resetsAt": "2026-12-23T11:50:00.000Z"}))
+        self.assertRegex(self.line(lines, "5h limit:"), r"resets \d\d:\d\d")
+
+    def test_unknown_limit(self):
+        self.assertIn("5h limit: –", self.line(draw(changed(fiveHour=None)), "5h limit"))
+
+    def test_idle_main(self):
+        lines = draw(changed(main={"model": "claude-opus-5-6", "isWorking": False}, agents=[]))
+        self.assertIn("main ○", self.line(lines, "Opus 5.6"))
+        self.assertFalse([line for line in lines if "working" in line])
+
+    def test_unused_models_are_listed_without_a_version(self):
+        lines = draw(changed(main=None, agents=[], tokens={}))
+        for name in ("Opus", "Sonnet", "Haiku"):
+            self.assertIn("idle ○", self.line(lines, name))
+
+    def test_alias_and_full_name_share_a_row(self):
+        lines = draw(changed(main={"model": "sonnet", "isWorking": True}, agents=[], tokens={}))
+        self.assertEqual(len([line for line in lines if "Sonnet" in line]), 1)
+        self.assertIn("main ●", self.line(lines, "Sonnet"))
+
+    def test_main_and_sub_on_the_same_model(self):
+        agents = [{"id": "a", "model": "claude-opus-5-6", "label": "hard part", "isWorking": True, "endedAt": None}]
+        lines = [line for line in draw(changed(agents=agents)) if "Opus" in line]
+        self.assertEqual(["main" in lines[0], "sub" in lines[1]], [True, True])
+
+    def test_finished_subagent_leaves_after_5_seconds(self):
+        def agent(ago):
+            return [{"id": "a", "model": "claude-sonnet-5-6", "label": "old task", "isWorking": False, "endedAt": (NOW - ago) * 1000}]
+        self.assertTrue([line for line in draw(changed(agents=agent(2))) if "old task" in line])
+        self.assertFalse([line for line in draw(changed(agents=agent(6))) if "old task" in line])
+
+    def test_waits_without_state(self):
+        self.line(draw(None), "waiting for ccode…")
+
+    def test_says_what_to_do_when_no_state_ever_comes(self):
+        self.line(plain(models.render(None, 60, NOW, waited=10)), "waiting for ccode…")
+        for width in (30, 60):
+            lines = plain(models.render(None, width, NOW, waited=30))
+            text = " ".join(" ".join(lines).split())
+            self.assertIn("No data from the ccode-hud plugin", text)
+            self.assertIn("claude plugin update ccode-hud@ccode-setup", text)
+            self.assertIn("run ccode again", text)
+            self.assertLessEqual(max(map(len, lines)), width)
+
+    def test_forced_model_that_is_unavailable_is_shown(self):
+        self.line(draw(changed(route={"mode": "forced", "reason": "haiku unavailable"})), "haiku unavailable")
+        self.line(draw(changed(route={"mode": "forced", "reason": "you chose it"})), "you chose the model")
+
+    def test_fits_the_width(self):
+        agents = [{"id": "a", "model": "claude-sonnet-5-6", "label": "a very long task name " * 9, "isWorking": True, "endedAt": None}]
+        for width in (12, 30, 80):
+            for state in (None, changed(agents=agents, route={"mode": "forced", "reason": "x" * 200})):
+                self.assertLessEqual(max(map(len, draw(state, width))), width)
+
+    def test_control_characters_are_removed(self):
+        agents = [{"id": "a", "model": "claude-sonnet-5-6", "label": "bad\x1b]0;title\x07\x1b[2J\r\nname\x9b", "isWorking": True, "endedAt": None}]
+        lines = models.render(changed(agents=agents), 80, NOW)
+        self.assertNotRegex("".join(plain(lines)), r"[\x00-\x1f\x7f-\x9f]")
+
+    def test_wrong_shapes_do_not_crash(self):
+        for fields in ({"agents": None}, {"agents": [1]}, {"tokens": []}, {"main": "x"}, {"fiveHour": {}}, {"route": None}, {"tokens": {"claude-opus-5-6": "x"}}):
+            with self.subTest(fields):
+                self.assertTrue(draw(changed(**fields)))
+
+
+class Load(unittest.TestCase):
+    def test_only_a_whole_current_state_is_read(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "s.json")
+            self.assertIsNone(models.load(path))
+            for text in ("{", "[]", "", json.dumps(changed(version=2))):
+                with open(path, "w") as f:
+                    f.write(text)
+                self.assertIsNone(models.load(path), text)
+            with open(path, "w") as f:
+                json.dump(STATE, f)
+            self.assertEqual(models.load(path), STATE)
+
+
+class Program(unittest.TestCase):
+    def run_until_parent_ends(self, home, run_id="ccode-1-2"):
+        parent = subprocess.Popen(["sleep", "60"])
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 20, 50, 0, 0))
+        viewer = subprocess.Popen([sys.executable, SCRIPT, run_id, str(parent.pid)], stdin=slave, stdout=slave, stderr=slave, env={**os.environ, "HOME": home})
+        os.close(slave)
+        out, end = b"", time.time() + 5
+        while time.time() < end and b"Opus 5.6" not in out:
+            if select.select([master], [], [], 0.1)[0]:
+                out += os.read(master, 65536)
+        parent.kill()
+        parent.wait()
+        started = time.time()
+        while viewer.poll() is None and time.time() - started < 5:
+            if select.select([master], [], [], 0.05)[0]:
+                try:
+                    out += os.read(master, 65536)
+                except OSError:
+                    break
+        code = viewer.wait(5)
+        os.close(master)
+        return out.decode(errors="replace"), code, time.time() - started
+
+    def test_draws_then_ends_with_ccode_and_cleans_up(self):
+        with tempfile.TemporaryDirectory() as home:
+            folder = os.path.join(home, ".local/state/ccode")
+            os.makedirs(folder)
+            mine, old, recent, other = (os.path.join(folder, n) for n in ("ccode-1-2.json", "ccode-3-4.json", "ccode-5-6.json", "notes.txt"))
+            for path in (mine, old, recent, other):
+                with open(path, "w") as f:
+                    json.dump(STATE, f)
+            week_ago = time.time() - 8 * 86_400
+            os.utime(old, (week_ago, week_ago))
+            os.utime(other, (week_ago, week_ago))
+            out, code, took = self.run_until_parent_ends(home)
+            self.assertIn("Opus 5.6", out)
+            self.assertEqual(code, 0)
+            self.assertLess(took, 3)
+            self.assertIn("\x1b[?25h", out)  # the cursor comes back
+            self.assertEqual(sorted(os.listdir(folder)), ["ccode-5-6.json", "notes.txt"])
+
+    def test_refuses_a_bad_run_id_or_pid(self):
+        for args in (["../x", "1"], ["ccode-1-2", "x"], []):
+            done = subprocess.run([sys.executable, SCRIPT, *args], capture_output=True, text=True, timeout=5)
+            self.assertEqual(done.returncode, 2, args)
+
+
+if __name__ == "__main__":
+    unittest.main()

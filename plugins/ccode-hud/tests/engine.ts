@@ -22,8 +22,8 @@ type World = {
   tokens: number | undefined
   unavailable: Set<string>
   lastAnswer: string
-  registered: { name: string; model: string }[]
-  agents: { id: string; status: string; model?: string; description?: string }[]
+  registered: { name: string; model: string; isolation?: string; tools?: string[] }[]
+  agents: { id: string; status: string; model?: string; description?: string; tokenCount?: number; startTime?: number; effort?: string }[]
   clock: ReturnType<typeof mock.clock>
 }
 
@@ -69,7 +69,7 @@ export function engine($: any, on: any, options: { env?: Record<string, string>;
   on('command.run', () => ({ text: 'engine' }))
   on('tool.register', (_: any, e: any) => ({ value: { tool: `mcp__ccode-hud__${e.name}` } }))
   on('agent.register', (_: any, e: any) => {
-    world.registered.push({ name: e.name, model: e.model })
+    world.registered.push({ name: e.name, model: e.model, isolation: e.isolation, tools: e.tools })
     return { value: { agent: `ccode-hud:${e.name}` } }
   })
   on('agent.list', () => ({ value: world.agents }))

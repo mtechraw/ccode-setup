@@ -30,6 +30,8 @@ test('the list shows the model that answered, and why it was picked', async ($, 
   expect(stateOf(e).main).toEqual({ model: HAIKU, isWorking: true })
   await e.step(turn)
   expect(stateOf(e)).toMatchObject({
+    cwd: '/repo', context: { tokens: 10_000, window: 1_000_000 },
+    limits: [{ kind: 'seven_day', percentUsed: 1 }, { kind: 'five_hour', percentUsed: 34 }],
     version: 1, main: { model: HAIKU, isWorking: true }, route: { mode: 'auto', reason: 'small' },
     fiveHour: { percentUsed: 34, resetsAt: '2026-12-23T14:30:00Z' }, tokens: { [HAIKU]: 12 }, // the rating's 10 and the answer's 2
   })
@@ -57,9 +59,9 @@ test('subagents are listed with their task, and marked when they end', async ($,
   await e.start()
   await e.submit('hi')
   const turn = await e.begin('hi')
-  e.world.agents = [{ id: 'a1', status: 'running', model: 'claude-sonnet-5-6', description: 'write tests' }]
+  e.world.agents = [{ id: 'a1', status: 'running', model: 'claude-sonnet-5-6', description: 'write tests', tokenCount: 34, effort: 'high', startTime: 3 }]
   await e.step(turn, 0, 'a1')
-  expect(stateOf(e).agents).toEqual([{ id: 'a1', model: 'claude-sonnet-5-6', label: 'write tests', isWorking: true, endedAt: null }])
+  expect(stateOf(e).agents).toMatchObject([{ tokens: 34, startedAt: 3, effort: 'high', status: 'running', id: 'a1', model: 'claude-sonnet-5-6', label: 'write tests', isWorking: true, endedAt: null }])
   expect(stateOf(e).main.model).toBe(HAIKU)
   await e.world.clock.advance(5_000)
   e.world.agents = [{ id: 'a1', status: 'completed', model: 'claude-sonnet-5-6', description: 'write tests' }]

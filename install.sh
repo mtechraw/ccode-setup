@@ -4,14 +4,14 @@
 # also applied to your WSL distro's own profile. On Windows Terminal, `letscode claude` opens a window with a terminal and a model list beside the chat.
 # For Codex: `letscode codex` and the engineering-mentor skill, rules and gate hook.
 # Safe to re-run. Usage: ./install.sh [--local] [--skip-skills] [--skip-plugins] [--skip-codex]
-#   --local         use this folder as the plugin marketplace instead of github.com/mtechraw/ccode-setup, also if that is already added
+#   --local         use this folder as the plugin marketplace instead of github.com/mtechraw/letscode-cli, also if that is already added
 #   --skip-skills   don't add the coding skill packs (agent-skills, superpowers)
 #   --skip-plugins  only install the letscode command, font and terminal profiles
 #   --skip-codex    leave Codex alone (no Codex mentor or Terminal profile)
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-GITHUB_REPO="mtechraw/ccode-setup"
+GITHUB_REPO="mtechraw/letscode-cli"
 MARKETPLACE="ccode-setup"
 PROFILE_NAME="Claude Code"
 CODEX_PROFILE_NAME="Codex"
@@ -115,7 +115,7 @@ mkdir -p "$HOME/.local/bin" "$lib"
 for f in letscode letscode-hud ccode ccode-boot ccode-models; do
   install -m 755 "$REPO_DIR/extras/$f" "$lib/$f"
 done
-for f in codex_relay.py codex_router.py; do
+for f in codex_relay.py codex_router.py team.py board.py; do
   install -m 644 "$REPO_DIR/extras/$f" "$lib/$f"
 done
 # letscode is the only command. Its parts stay in $lib, out of PATH; earlier versions put them in ~/.local/bin.

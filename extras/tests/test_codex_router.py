@@ -214,6 +214,24 @@ class Routing(unittest.IsolatedAsyncioTestCase):
         self.r.client(response)
         self.assertIs(self.out[-1], response)
 
+    def test_live_board_without_session_log(self):
+        self.event("thread/tokenUsage/updated", tokenUsage=dict(
+            last=dict(totalTokens=45), total=dict(totalTokens=70), modelContextWindow=100))
+        self.event("account/rateLimits/updated", rateLimits=dict(
+            primary=dict(usedPercent=21, windowDurationMins=300, resetsAt=3000), planType="private"))
+        self.event("account/rateLimits/updated", rateLimits=dict(
+            secondary=dict(usedPercent=9, windowDurationMins=10080)))
+        self.event("item/completed", item=dict(type="subAgentActivity", kind="started",
+                   agentThreadId="one", reasoningEffort="high", model=SOL, agentPath="private"))
+        self.event("item/completed", item=dict(type="subAgentActivity", kind="completed", agentThreadId="one"))
+        raw = (self.root / "models.json").read_text()
+        self.assertNotIn("private", raw)
+        main, child, *_ = json.loads(raw)
+        self.assertEqual(main["context"], dict(tokens=45, window=100))
+        self.assertEqual(main["limits"]["primary"]["resets_at"], 3000)
+        self.assertEqual(main["limits"]["secondary"]["used_percent"], 9)
+        self.assertEqual((child["status"], child["effort"]), ("completed", "high"))
+
     def test_children(self):
         for role, name in zip(("quick", "builder", "expert"), (LUNA, SOL, ASTRA)):
             source = dict(subAgent=dict(thread_spawn=dict(parent_thread_id="t", agent_role=role)))

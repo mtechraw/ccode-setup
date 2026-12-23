@@ -52,6 +52,7 @@ class Install(unittest.TestCase):
 
     def test_adds_the_coding_skills(self):
         calls, _ = self.install()
+        self.assertIn("plugin marketplace add mtechraw/letscode-cli --sparse .claude-plugin plugins", calls)
         self.assertEqual(self.installed(calls), OWN + SKILLS)
         self.assertIn("plugin marketplace add addyosmani/agent-skills", calls)
 

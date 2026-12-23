@@ -6,10 +6,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import AsyncMock, Mock
 
 EXTRAS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(EXTRAS))
-from codex_relay import frame, handshake, pinned, rating_params, receive
+from codex_relay import Rater, frame, handshake, pinned, rating_params, receive
+from codex_router import LUNA
 
 
 FAKE_SCREEN = """import os, socket, sys, time
@@ -55,6 +57,19 @@ class Socket(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(p["dynamicTools"], [])
         self.assertEqual(p["environments"], [])
         self.assertEqual(p["approvalPolicy"], "never")
+        self.assertEqual(p["sandbox"], "read-only")
+
+    async def test_rating_requires_isolation_before_sending_text(self):
+        for flags in ({}, {"isolatedDynamicTools": False}):
+            with self.subTest(flags=flags):
+                rater = Rater()
+                proc = rater.proc = Mock(returncode=None)
+                rater.call = AsyncMock(return_value=dict(model=LUNA, thread={"id": "test"}, **flags))
+                with self.assertRaisesRegex(ValueError, "classifier isolation"):
+                    await rater("dummy request", "dummy answer")
+                rater.call.assert_awaited_once_with("thread/start", **rating_params())
+                proc.kill.assert_called_once_with()
+                self.assertIsNone(rater.proc)
 
     def test_model_flags(self):
         for args in [["--model", "custom"], ["resume", "--model=custom"], ["-mcustom"], ["--oss"],

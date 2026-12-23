@@ -32,7 +32,8 @@ async def handshake(reader, writer):
             or headers.get(b"sec-websocket-version") != b"13"
             or len(base64.b64decode(key, validate=True)) != 16):
         raise ValueError("invalid upgrade")
-    accept = base64.b64encode(hashlib.sha1(key + GUID).digest())
+    # RFC 6455 specifies SHA-1 for handshake compatibility. It does not authenticate the peer.
+    accept = base64.b64encode(hashlib.sha1(key + GUID, usedforsecurity=False).digest())
     writer.write(b"HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\n"
                  b"Upgrade: websocket\r\nSec-WebSocket-Accept: " + accept + b"\r\n\r\n")
     await writer.drain()

@@ -1,0 +1,23 @@
+rules:
+  - id: explicit-process-arguments
+    message: Pass an argument list directly to the process without a shell.
+    languages: [python]
+    severity: ERROR
+    pattern-either:
+      - pattern: subprocess.$FUNC(..., shell=True, ...)
+      - pattern: os.system(...)
+      - pattern: asyncio.create_subprocess_shell(...)
+  - id: no-dynamic-evaluation
+    message: Parse data with a structured parser instead of evaluating it.
+    languages: [python]
+    severity: ERROR
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: exec(...)
+  - id: no-hud-dynamic-evaluation
+    message: Keep HUD messages as data.
+    languages: [typescript]
+    severity: ERROR
+    pattern-either:
+      - pattern: eval(...)
+      - pattern: new Function(...)

@@ -55,9 +55,9 @@ class Boot(unittest.TestCase):
             return data
 
     def test_launchers(self):
-        for name in ("ccode", "letscode"):
+        for name, tool in (("ccode", ()), ("letscode", ("codex",))):
             with self.subTest(name=name):
-                data = self.launch(name, "hello", skip=name == "ccode")
+                data = self.launch(name, *tool, "hello", skip=name == "ccode")
                 self.assertEqual(data.count(b"\033[?1049h"), 1)
                 self.assertIn(b"by mukesh", data)
                 self.assertIn(b"\033[?25h\033[?1049lstarted hello", data)
@@ -65,7 +65,7 @@ class Boot(unittest.TestCase):
                     self.assertLess(data.count(b"aicode"), 10)
                 else:
                     self.assertGreater(data.count(b"aicode"), 10)
-                self.assertEqual(self.launch(name, "--help").strip(), b"started --help")
+                self.assertEqual(self.launch(name, *tool, "--help").strip(), b"started --help")
 
     def test_codex_window_skip(self):
         payload = base64.b64encode(b"/tmp\0001\000resume\000--last\000").decode()

@@ -1,4 +1,4 @@
-// ccode HUD by Mukesh Rawat: a live usage dashboard for sessions started by ccode, opened with /hud.
+// ccode HUD by Mukesh Rawat: a live usage dashboard for sessions started by `letscode claude`, opened with /hud.
 // It also connects model choice (router.ts), helpers (helpers.ts) and the published state (workspace.ts).
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren } from 'claude-code'
@@ -209,7 +209,7 @@ export const register: Register = on => {
   connectRouter(on)
   connectHelpers(on)
 
-  // Only sessions started by ~/.local/bin/ccode set this, so other Claude sessions never fill the
+  // Only sessions started by `letscode claude` set this, so other Claude sessions never fill the
   // snapshot or open the panel.
   let isEnabled = false
   let turnToolCalls = 0
@@ -223,7 +223,7 @@ export const register: Register = on => {
       await startHelpers($).catch(() => undefined)
       const [sessionId, cwd] = await Promise.all([$.session.id(), $.session.cwd()])
       await Promise.all([refresh($, () => ({ sessionId, cwd })), resetUsage($)]).catch(() => undefined)
-      await $.command.register({ name: 'hud', description: 'Open or close the ccode dashboard (metrics, files, commands, history)' }).catch(() => undefined)
+      await $.command.register({ name: 'hud', description: 'Open or close the dashboard (metrics, files, commands, history)' }).catch(() => undefined)
     }
     return next(e)
   })
@@ -237,7 +237,7 @@ export const register: Register = on => {
     // Docked beside the chat. The dock takes its width only when it opens, so ccode passes the chat pane's width in CCODE_COLS.
     const chatColumns = Number(await $.env.get('CCODE_COLS')) || 0
     const columns = chatColumns > 0 ? Math.round(chatColumns * WIDTH_SHARE) : undefined
-    await $.ui.open({ id: PANE, title: 'ccode', ...(columns ? { columns } : {}) })
+    await $.ui.open({ id: PANE, title: 'letscode', ...(columns ? { columns } : {}) })
     return { text: 'Dashboard opened. Type /hud again to close it.' }
   })
 
@@ -364,7 +364,7 @@ export const register: Register = on => {
     const header = (
       <Box key="header" flexDirection="column" width={width}>
         <Box justifyContent="space-between" width={width}>
-          <Text color={C.accent} bold>◆ ccode</Text>
+          <Text color={C.accent} bold>◆ letscode</Text>
           {snap.isWorking ? <Text color={C.accent}>● working…</Text> : <Text color={C.success}>● idle</Text>}
         </Box>
         <Text color={C.text} wrap="truncate">{snap.model}</Text>
@@ -560,7 +560,7 @@ export const register: Register = on => {
         {rule('top-rule')}
         {body}
         {rule('foot-rule')}
-        <Text color={C.text}>{`ccode HUD · by ${AUTHOR}`}</Text>
+        <Text color={C.text}>{`letscode HUD · by ${AUTHOR}`}</Text>
       </Box>
     )
   })

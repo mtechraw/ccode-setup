@@ -26,10 +26,10 @@ class Letscode(unittest.TestCase):
                 f.write(f'#!/bin/sh\nprintf "{name} hud=$CCODE_HUD"; printf " [%s]" "$@"; echo\n')
             os.chmod(path, 0o755)
 
-    def run_it(self, *args, piped=False):
+    def run_it(self, *args, piped=False, command=None):
         """The last line that claude or codex printed."""
         env = {"PATH": f"{self.dir}:/usr/bin:/bin", "HOME": self.dir, "TERM": "xterm", "CCODE_NO_BOOT": "1", "CCODE_NO_PANES": "1"}
-        command = [os.path.join(self.dir, "letscode"), *args]
+        command = [command or os.path.join(self.dir, "letscode"), *args]
         if piped:
             return subprocess.run(command, env=env, input="", capture_output=True, text=True, timeout=10).stdout.strip()
         master, slave = pty.openpty()
@@ -56,9 +56,26 @@ class Letscode(unittest.TestCase):
         self.assertEqual(self.run_it("codex"), "codex hud= []")
         self.assertEqual(self.run_it("codex", "resume", "--last"), "codex hud= [resume] [--last]")
 
-    def test_without_a_name_it_still_opens_codex(self):
-        self.assertEqual(self.run_it(), "codex hud= []")
-        self.assertEqual(self.run_it("fix the claude login"), "codex hud= [fix the claude login]")
+    def test_anything_else_opens_nothing_and_shows_the_two_commands(self):
+        for args, code in (([], 2), (["resume", "--last"], 2), (["fix the claude login"], 2), (["--help"], 0)):
+            done = subprocess.run([os.path.join(self.dir, "letscode"), *args], capture_output=True, text=True, timeout=10,
+                                  env={"PATH": f"{self.dir}:/usr/bin:/bin", "HOME": self.dir})
+            out = done.stdout + done.stderr
+            self.assertEqual(done.returncode, code, args)
+            self.assertIn("letscode claude", out)
+            self.assertIn("letscode codex", out)
+            self.assertNotIn("hud=", out)
+
+    def test_works_through_the_installed_link(self):
+        folder = os.path.join(self.dir, "bin")
+        os.mkdir(folder)
+        os.symlink(os.path.join(self.dir, "letscode"), os.path.join(folder, "letscode"))
+        for realpath_works in (True, False):  # older macOS has no realpath
+            if not realpath_works:
+                with open(os.path.join(self.dir, "realpath"), "w") as f:
+                    f.write("#!/bin/sh\nexit 127\n")
+                os.chmod(os.path.join(self.dir, "realpath"), 0o755)
+            self.assertEqual(self.run_it("claude", command=os.path.join(folder, "letscode")), "claude hud=1 []")
 
     def test_batch_use_works_for_both(self):
         self.assertEqual(self.run_it("claude", "-p", "hi", piped=True), "claude hud= [-p] [hi]")

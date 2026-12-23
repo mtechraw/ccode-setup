@@ -1,8 +1,18 @@
 #!/usr/bin/env bash
-# `letscode claude` opens the Claude Code workspace (ccode); `letscode codex`, or just `letscode`, opens Codex.
-# Everything after that name is passed on.
-self="$(realpath "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")" # older macOS has no realpath
+# `letscode claude` opens the Claude Code workspace; `letscode codex` opens Codex. Everything after that name is passed on.
+self="$(realpath "${BASH_SOURCE[0]}" 2>/dev/null)" ||
+  self="$(readlink "${BASH_SOURCE[0]}" || echo "${BASH_SOURCE[0]}")" # older macOS has no realpath
 bin_dir="$(cd "$(dirname "$self")" && pwd)"
+
+usage() {
+  cat <<'EOF'
+Usage:
+  letscode claude [options]   open the Claude Code workspace
+  letscode codex [options]    open Codex
+
+Options are passed on, for example: letscode claude --resume
+EOF
+}
 
 # Restore the calling shell's directory and arguments inside the themed window.
 if [[ ${1:-} == --ccode-window && ${2:-} =~ ^ccode-[0-9]+-[0-9]+$ && $# == 3 ]]; then
@@ -17,6 +27,8 @@ else
   case "${1:-}" in
     claude) shift; exec "$bin_dir/ccode" "$@" ;;
     codex) shift ;;
+    -h|--help|help) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
   esac
 fi
 

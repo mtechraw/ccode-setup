@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The model list beside a ccode chat: which models are working, on what, and how much they have used.
+"""The model list beside a `letscode claude` chat: which models are working, on what, and how much they have used.
 
 Usage: ccode-models <run-id> <ccode-pid>
 It only displays. The ccode-hud plugin writes ~/.local/state/ccode/<run-id>.json, and this redraws when it changes.
@@ -94,9 +94,9 @@ def render(state, width, now, waited=0):
     """The list as terminal lines, none wider than `width`. `now` and `waited` are in seconds."""
     if state is None:
         if waited < WAIT_S:
-            return [line(width, ("waiting for ccode…", GREY))]
+            return [line(width, ("waiting for Claude…", GREY))]
         help_text = (("No data from the ccode-hud plugin. If the chat has started, update the plugin:", AMBER),
-                     ("claude plugin update ccode-hud@ccode-setup", WHITE), ("Then close this window and run ccode again.", AMBER))
+                     ("claude plugin update ccode-hud@ccode-setup", WHITE), ("Then close this window and run letscode claude again.", AMBER))
         return [line(width, (part, color)) for text, color in help_text for part in textwrap.wrap(text, width, break_on_hyphens=False)]
 
     tokens = {m: n for m, n in as_dict(state.get("tokens")).items() if isinstance(n, int)}

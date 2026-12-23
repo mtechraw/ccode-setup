@@ -1,8 +1,13 @@
 <div align="center">
 
-# ccode
+# letscode
 
-**A workspace for [Claude Code](https://code.claude.com/docs/en/overview) that picks the right model for each question.**
+**One command for [Claude Code](https://code.claude.com/docs/en/overview) and [Codex](https://github.com/openai/codex), with a workspace that picks the right Claude model for each question.**
+
+```bash
+letscode claude    # open Claude Code
+letscode codex     # open Codex
+```
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20(WSL)%20%7C%20Linux%20%7C%20macOS-informational)
@@ -13,7 +18,7 @@
 
 ## What you get
 
-Both `ccode` (Claude Code) and `letscode` (Codex) open with a centered, rotating **aicode by mukesh** logo. It runs for two seconds on each interactive launch. Press any key to skip it. The terminal draws the logo directly, so no image files or graphics packages are needed. Plain `claude` and `codex` keep their usual startup.
+Both commands open with a centered, rotating **aicode by mukesh** logo. It runs for two seconds on each interactive launch. Press any key to skip it. The terminal draws the logo directly, so no image files or graphics packages are needed. Plain `claude` and `codex` keep their usual startup.
 
 - **Automatic model choice.** Quick questions go to Haiku, everyday coding to Sonnet, and complex or new work to Opus.
 - **Parallel helpers.** Up to three subagents work at the same time on independent parts of a task.
@@ -21,9 +26,9 @@ Both `ccode` (Claude Code) and `letscode` (Codex) open with a centered, rotating
 - **Coding skills, ready to use**: code review, debugging, testing, security checks and more. See [Built-in skills](#built-in-skills).
 - **A dashboard** (`/hud`) with metrics, files, commands and history.
 - **An engineering mentor** (`/engineering-mentor`) that makes sure you understand a change before Claude writes it. See [docs/mentor.md](docs/mentor.md).
-- **One command for both tools**: `letscode claude` opens Claude Code and `letscode codex` opens Codex. See [docs/codex.md](docs/codex.md).
+- **Codex too**: `letscode codex` opens Codex with a project sidebar and the same mentor. See [docs/codex.md](docs/codex.md).
 
-The model choice, helpers and dashboard only work in sessions you start with `ccode`. Plain `claude` keeps its own models and look.
+The model choice, helpers and dashboard only work in sessions you start with `letscode claude`. Plain `claude` keeps its own models and look.
 
 ```
 ┌──────────────────────────────┬───────────────────────┐
@@ -46,7 +51,7 @@ The model choice, helpers and dashboard only work in sessions you start with `cc
 | Boot screen | ✅ | ✅ | ✅ |
 | Three-part window with the live model list | ✅ | – | – |
 
-On Linux and macOS, `ccode` runs in your current terminal. Windows without WSL is not supported.
+On Linux and macOS, both commands run in your current terminal. Windows without WSL is not supported.
 
 ## Install
 
@@ -57,7 +62,7 @@ You need:
 
 ### Windows
 
-ccode runs inside WSL and opens its window in Windows Terminal.
+letscode runs inside WSL and opens its windows in Windows Terminal.
 
 1. In **PowerShell as administrator**, install WSL, then restart your PC. Skip this if you already have it.
 
@@ -81,7 +86,7 @@ ccode runs inside WSL and opens its window in Windows Terminal.
    ./install.sh
    ```
 
-5. Restart Windows Terminal, open your Linux distribution, and run `ccode`.
+5. Restart Windows Terminal, open your Linux distribution, and run `letscode claude`.
 
 ### Linux
 
@@ -99,7 +104,7 @@ ccode runs inside WSL and opens its window in Windows Terminal.
    curl -fsSL https://claude.ai/install.sh | bash
    ```
 
-3. Install ccode:
+3. Install letscode:
 
    ```bash
    git clone https://github.com/mtechraw/ccode-setup.git
@@ -107,7 +112,7 @@ ccode runs inside WSL and opens its window in Windows Terminal.
    ./install.sh
    ```
 
-4. Open a new terminal and run `ccode`.
+4. Open a new terminal and run `letscode claude`.
 
 ### macOS
 
@@ -123,7 +128,7 @@ ccode runs inside WSL and opens its window in Windows Terminal.
    curl -fsSL https://claude.ai/install.sh | bash
    ```
 
-3. Install ccode:
+3. Install letscode:
 
    ```bash
    git clone https://github.com/mtechraw/ccode-setup.git
@@ -137,7 +142,7 @@ ccode runs inside WSL and opens its window in Windows Terminal.
    echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
    ```
 
-5. Open a new terminal and run `ccode`.
+5. Open a new terminal and run `letscode claude`.
 
 ### What the installer changes
 
@@ -146,7 +151,8 @@ ccode runs inside WSL and opens its window in Windows Terminal.
 | Adds this repository as a plugin marketplace and installs both plugins | Claude Code's user settings |
 | Installs the [agent-skills](https://github.com/addyosmani/agent-skills) and superpowers skill packs | Claude Code's user settings; they also work in plain `claude` |
 | Adds one read-only permission for the mentor's own files | `~/.claude/settings.json` (backup: `settings.json.bak-ccode`) |
-| Installs `ccode`, `ccode-boot`, `ccode-models`, `letscode`, `letscode-hud` | `~/.local/bin` (an existing `ccode` or `letscode` is saved as `.bak`) |
+| Installs the `letscode` command | `~/.local/bin/letscode`, with its parts in `~/.local/share/letscode` |
+| Removes the separate commands of earlier versions (`ccode`, `ccode-boot`, `ccode-models`, `letscode-hud`) | `~/.local/bin`; a different program with the same name is left alone |
 | Installs FiraCode Nerd Font | your user fonts; no administrator rights needed |
 | Sets up the mentor for Codex, if Codex is installed | `~/.agents/skills` and `~/.codex` |
 | On WSL, adds Windows Terminal profiles, and sets white-on-black colors and the font for your Linux profile | a separate Terminal fragment; your Terminal `settings.json` is not edited |
@@ -155,9 +161,9 @@ You can run it again safely. Options:
 
 | Option | Effect |
 |---|---|
-| `--skip-codex` | Leaves Codex alone |
+| `--skip-codex` | Doesn't set up the mentor and the Terminal profile for Codex |
 | `--skip-skills` | Doesn't install the two skill packs |
-| `--skip-plugins` | Installs only the launchers, font and Terminal profiles |
+| `--skip-plugins` | Installs only the `letscode` command, font and Terminal profiles |
 | `--local` | Loads the plugins from the cloned folder instead of GitHub |
 
 <details>
@@ -171,7 +177,7 @@ In Claude Code:
 /plugin install engineering-mentor@ccode-setup
 ```
 
-Install just one of them if that's all you want. `ccode-hud` only works in sessions started by the `ccode` launcher, so also copy `extras/ccode`, `extras/ccode-boot` and `extras/ccode-models` to a folder on your PATH.
+Install just one of them if that's all you want. `ccode-hud` only works in sessions started with `letscode claude`; run `./install.sh --skip-plugins` to add that command.
 
 To offer the plugins to everyone who opens a shared project, merge [`extras/team-project-settings.json`](extras/team-project-settings.json) into its `.claude/settings.json`.
 
@@ -180,27 +186,23 @@ To offer the plugins to everyone who opens a shared project, merge [`extras/team
 ## Usage
 
 ```bash
-letscode claude            # open the Claude Code workspace (same as ccode)
-letscode codex             # open Codex (same as letscode)
+letscode claude                      # Claude Code, in the current folder
+letscode claude "fix the login bug"  # start with a question
+letscode claude --resume             # any claude option works
+letscode claude --model opus         # always use this model
+letscode claude -p "summarize this"  # plain claude, no window
+
+letscode codex                       # Codex, in the current folder
+letscode codex resume --last         # any codex option works
 ```
 
-Options go after the name, for example `letscode claude --resume` or `letscode codex resume --last`. The short form for Claude Code is `ccode`:
-
-```bash
-ccode                      # start in the current folder
-ccode "fix the login bug"  # start with a question
-ccode --resume             # any claude option works
-ccode --model opus         # always use this model
-ccode -p "summarize this"  # plain claude, no window
-```
-
-In the chat:
+`letscode` without `claude` or `codex` only shows this short help. In a Claude chat:
 
 | Command | What it does |
 |---|---|
 | `/route` | Shows the current model choice |
 | `/route haiku`, `/route sonnet`, `/route opus` | Uses that model for every question |
-| `/route auto` | Lets ccode choose again |
+| `/route auto` | Lets letscode choose again |
 | `/hud` | Opens or closes the dashboard |
 | `/engineering-mentor` | Starts a mentor task; `/engineering-mentor off` ends it |
 
@@ -264,14 +266,15 @@ git pull
 ./install.sh
 ```
 
-Then close open `ccode` windows and start `ccode` again. They keep the old version until you do.
+Then close open Claude windows and run `letscode claude` again. They keep the old version until you do.
 
 ## Troubleshooting
 
 | Problem | Fix |
 |---|---|
-| `ccode: command not found` | Add `export PATH="$HOME/.local/bin:$PATH"` to `~/.bashrc` (or `~/.zshrc`) and open a new terminal. |
-| The model list says there's no data | Run `claude plugin update ccode-hud@ccode-setup`, close the window and run `ccode` again. |
+| `letscode: command not found` | Add `export PATH="$HOME/.local/bin:$PATH"` to `~/.bashrc` (or `~/.zshrc`) and open a new terminal. |
+| The model list says there's no data | Run `claude plugin update ccode-hud@ccode-setup`, close the window and run `letscode claude` again. |
+| `ccode: command not found` | It was replaced by `letscode claude`. |
 | "No Windows Terminal here" | Expected on Linux, on macOS and over SSH. Set `CCODE_NO_PANES=1` to hide the message. |
 | Symbols look wrong | Choose **FiraCode Nerd Font** in your terminal's settings. |
 
@@ -284,8 +287,8 @@ claude plugin marketplace remove ccode-setup
 # the skill packs, if you don't want to keep them:
 claude plugin uninstall agent-skills@addy-agent-skills
 claude plugin uninstall superpowers@anthropic-plugin-directory
-rm -f ~/.local/bin/ccode ~/.local/bin/ccode-boot ~/.local/bin/ccode-models
-rm -rf ~/.local/state/ccode ~/.local/share/ccode
+rm -f ~/.local/bin/letscode
+rm -rf ~/.local/share/letscode ~/.local/state/ccode
 ```
 
 On Windows, also delete the folder `%LOCALAPPDATA%\Microsoft\Windows Terminal\Fragments\ccode`. For Codex, see [docs/codex.md](docs/codex.md#uninstall).
@@ -293,7 +296,7 @@ On Windows, also delete the folder `%LOCALAPPDATA%\Microsoft\Windows Terminal\Fr
 ## Development
 
 ```
-extras/                      launchers, boot screen, model list and their tests
+extras/                      letscode and its parts, boot screen, model list and their tests
 plugins/ccode-hud/           model choice, helpers and dashboard (TypeScript)
 plugins/engineering-mentor/  mentor skill, rules and gate hook
 install.sh                   the installer
@@ -311,7 +314,7 @@ python3 -I extras/tests/test_install.py
 python3 -I plugins/engineering-mentor/tests/test_mentor_gate.py
 ```
 
-`./install.sh --local` loads the plugins from your clone, so your edits apply the next time you start `ccode`. Issues and pull requests are welcome.
+`./install.sh --local` loads the plugins from your clone, so your edits apply the next time you run `letscode claude`. Issues and pull requests are welcome.
 
 There is also an optional status line, which needs Node.js: copy [`extras/statusline.sh`](extras/statusline.sh) to `~/.claude/`, make it executable, and add this to `~/.claude/settings.json`:
 

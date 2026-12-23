@@ -105,16 +105,16 @@ class Render(unittest.TestCase):
         self.assertFalse([line for line in draw(changed(agents=agent(6))) if "old task" in line])
 
     def test_waits_without_state(self):
-        self.line(draw(None), "waiting for ccode…")
+        self.line(draw(None), "waiting for Claude…")
 
     def test_says_what_to_do_when_no_state_ever_comes(self):
-        self.line(plain(models.render(None, 60, NOW, waited=10)), "waiting for ccode…")
+        self.line(plain(models.render(None, 60, NOW, waited=10)), "waiting for Claude…")
         for width in (30, 60):
             lines = plain(models.render(None, width, NOW, waited=30))
             text = " ".join(" ".join(lines).split())
             self.assertIn("No data from the ccode-hud plugin", text)
             self.assertIn("claude plugin update ccode-hud@ccode-setup", text)
-            self.assertIn("run ccode again", text)
+            self.assertIn("run letscode claude again", text)
             self.assertLessEqual(max(map(len, lines)), width)
 
     def test_forced_model_that_is_unavailable_is_shown(self):

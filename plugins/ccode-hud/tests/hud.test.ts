@@ -13,7 +13,7 @@ const USAGE = {
 }
 
 const PROPS: any = {
-  title: 'ccode', isFocused: false, bodyColumns: 60, placement: 'dock' as const,
+  title: 'letscode', isFocused: false, bodyColumns: 60, placement: 'dock' as const,
   scroll: { top: 0, bodyRows: 60, contentRows: 60 }, view: {},
 }
 
@@ -107,7 +107,7 @@ for (const isCcode of [true, false]) {
     expect(await ui.find({ text: 'No tools used yet' })).toBeDefined()
     expect(await ui.find({ key: 'tool:Bash' })).toBeUndefined()
     expect(await ui.find({ text: 'No file changes yet' })).toBeDefined()
-    expect(await ui.find({ text: 'ccode HUD · by Mukesh Rawat' })).toBeDefined()
+    expect(await ui.find({ text: 'letscode HUD · by Mukesh Rawat' })).toBeDefined()
 
     await $.tool.call({ tool: 'Read', file_path: '/repo/src/app.ts' })
     await $.tool.call({ tool: 'Skill', skill: 'simplify' })

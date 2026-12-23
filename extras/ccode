@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start Claude Code as a workspace: the chat on the left, a terminal and the list of working models on the right.
+# What `letscode claude` runs. Starts Claude Code as a workspace: the chat on the left, a terminal and the list of working models on the right.
 # On Windows Terminal this opens a new maximized window. Elsewhere, or with CCODE_NO_PANES=1, it runs in this tab.
 # The ccode-hud plugin (model choice, helpers, /hud) is on only when CCODE_HUD=1, so plain `claude` stays as usual.
 # Arguments are passed on to claude. Skip the boot screen with any key or CCODE_NO_BOOT=1.
@@ -63,7 +63,7 @@ if [[ ${CCODE_NO_PANES:-0} != 1 ]]; then
     [[ $bin_dir =~ ^/[a-zA-Z0-9_./-]+$ && $user =~ ^[a-zA-Z0-9_.-]+$ && $WSL_DISTRO_NAME =~ ^[a-zA-Z0-9_.-]+$ ]]; then
     can_open=true
   else
-    echo "ccode: no Windows Terminal here, so this runs without side panes." >&2
+    echo "letscode: no Windows Terminal here, so this runs without side panes." >&2
   fi
 fi
 windows_terminal() { (cd /mnt/c 2>/dev/null || cd /; cmd.exe /d /c wt.exe "$@"); }
@@ -74,19 +74,19 @@ if $can_open && [[ -z $run_id ]]; then
   new_window="ccode-$$-$RANDOM"
   payload=$(printf '%s\0' "$PWD" "${CCODE_NO_BOOT:-}" "$@" | base64 -w0)
   if (( ${#payload} >= 7000 )); then
-    echo "ccode: the arguments are too long for a new window, so this runs without side panes." >&2
-  elif windows_terminal -w "$new_window" --maximized new-tab -p "$side_profile" --title ccode \
+    echo "letscode: the arguments are too long for a new window, so this runs without side panes." >&2
+  elif windows_terminal -w "$new_window" --maximized new-tab -p "$side_profile" --title Claude \
     "${in_wsl[@]}" /bin/bash -li "$bin_dir/ccode" --ccode-window "$new_window" "$payload"; then
     exit 0
   else
-    echo "ccode: could not open a new window, so this runs without side panes." >&2
+    echo "letscode: could not open a new window, so this runs without side panes." >&2
   fi
 elif $can_open; then
   # exec keeps this process ID, so the list can tell when claude has ended.
   if ! windows_terminal -w "$window" split-pane -V --size 0.3 -p "$side_profile" \
     "${in_wsl[@]}" /bin/bash -li "$bin_dir/ccode" --ccode-terminal "$(printf '%s\0' "$PWD" | base64 -w0)" ';' \
     split-pane -H --size 0.5 -p "$side_profile" "${in_wsl[@]}" "$bin_dir/ccode-models" "$run_id" "$$" ';' move-focus left; then
-    echo "ccode: could not split the window, so this runs without side panes." >&2
+    echo "letscode: could not split the window, so this runs without side panes." >&2
     run_id=
   fi
 else

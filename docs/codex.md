@@ -1,21 +1,19 @@
-# Codex (`letscode`)
+# Codex (`letscode codex`)
 
-`install.sh` also sets up the [Codex CLI](https://github.com/openai/codex). Use `--skip-codex` to leave it alone.
+`install.sh` also sets up the [Codex CLI](https://github.com/openai/codex). `--skip-codex` leaves out the mentor and the Terminal profile for Codex.
 
-## The launcher
+## The command
 
-`letscode` shows the rotating **aicode by mukesh** logo for two seconds (press any key to skip or set `CCODE_NO_BOOT=1`) and starts `codex`. Arguments are passed on, for example `letscode resume --last`.
-
-`letscode codex` does the same, and `letscode claude` opens the Claude Code workspace (`ccode`) instead. To ask Codex a question that is only the word "claude", type `letscode codex claude`.
+`letscode codex` shows the rotating **aicode by mukesh** logo for two seconds (press any key to skip or set `CCODE_NO_BOOT=1`) and starts `codex`. Arguments are passed on, for example `letscode codex resume --last`.
 
 On WSL with Windows Terminal it opens its own window in the same folder, with a sidebar on the right:
 
 - Click the sidebar and press **1–5** for Overview, Metrics, Files, Commands and History. The arrow keys and Page Up/Down scroll.
 - It reads the active Codex session's recorded usage, tools, file activity and commands. Files also shows Git changes.
 - Cost shows as unreported when Codex gives no billing figure.
-- The sidebar closes when Codex exits. `CCODE_NO_HUD=1 letscode` starts without it.
+- The sidebar closes when Codex exits. `CCODE_NO_HUD=1 letscode codex` starts without it.
 
-On Linux and macOS, `letscode` runs in the current terminal without the sidebar.
+On Linux and macOS, it runs in the current terminal without the sidebar.
 
 ## The mentor in Codex
 
@@ -41,4 +39,5 @@ State is in `~/.codex/mentor-state/sessions/` and is safe to delete.
 
 1. Remove the three entries that mention `hooks/engineering-mentor/` from `~/.codex/hooks.json`.
 2. Delete `~/.codex/hooks/engineering-mentor`, `~/.codex/mentor-state` and `~/.agents/skills/engineering-mentor`.
-3. Delete `letscode` and `letscode-hud` from `~/.local/bin`.
+
+This keeps the `letscode` command for Claude Code. To remove that too, see the [README](../README.md#uninstall).

@@ -140,7 +140,7 @@ export async function startRouter($: EngineInterface) {
   pin = forced ? (tierOf(model) ?? 'other') : null
   if (count > 0) await noteResumed($)
   await Promise.all([
-    $.command.register({ name: 'route', description: 'Choose the model for this chat, or let ccode choose for each question', argumentHint: '[auto|haiku|sonnet|opus]' }),
+    $.command.register({ name: 'route', description: 'Choose the model for this chat, or let letscode choose for each question', argumentHint: '[auto|haiku|sonnet|opus]' }),
     $.tool.register({
       name: 'escalate',
       description: 'Use when this task is harder than it looked. The rest of this turn moves to a stronger model.',
@@ -197,7 +197,7 @@ export function connectRouter(on: On): void {
       pin = null
       sessionModel = await $.session.model() // so an earlier /model doesn't override this
       await show($, { tier: null, reason: 'waiting for a question' })
-      return { text: 'ccode chooses the model for each question.' }
+      return { text: 'letscode chooses the model for each question.' }
     }
     const tier = TIERS.find(t => t === asked)
     if (!tier) return { text: 'Use one of: auto, haiku, sonnet, opus.' }

@@ -1,7 +1,7 @@
 {
   "name": "ccode-setup",
   "owner": { "name": "Mukesh Rawat" },
-  "metadata": { "description": "Claude Code setup: the ccode workspace with automatic model choice, and an engineering mentor" },
+  "metadata": { "description": "Claude Code setup: the letscode workspace with automatic model choice, and an engineering mentor" },
   "plugins": [
     {
       "name": "engineering-mentor",
@@ -11,7 +11,7 @@
     {
       "name": "ccode-hud",
       "source": "./plugins/ccode-hud",
-      "description": "ccode workspace: picks Haiku, Sonnet or Opus for each question, runs helpers in parallel, and adds a /hud dashboard"
+      "description": "The letscode claude workspace: picks Haiku, Sonnet or Opus for each question, runs helpers in parallel, and adds a /hud dashboard"
     }
   ]
 }

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# One-shot installer for the ccode setup: Claude Code plugins (mentor skill, rules and gate; HUD), the `ccode` launcher,
+# One-shot installer for the ccode setup: Claude Code plugins (mentor skill, rules and gate; HUD), the `letscode` command,
 # the rotating aicode logo, FiraCode Nerd Font, and (on WSL) a "Claude Code" Windows Terminal profile with white text on black,
-# also applied to your WSL distro's own profile. On Windows Terminal, ccode opens a window with a terminal and a model list beside the chat.
-# For Codex: the `letscode` launcher (same boot screen) and the engineering-mentor skill, rules and gate hook.
+# also applied to your WSL distro's own profile. On Windows Terminal, `letscode claude` opens a window with a terminal and a model list beside the chat.
+# For Codex: `letscode codex` and the engineering-mentor skill, rules and gate hook.
 # Safe to re-run. Usage: ./install.sh [--local] [--skip-skills] [--skip-plugins] [--skip-codex]
 #   --local         use this folder as the plugin marketplace instead of github.com/mtechraw/ccode-setup, also if that is already added
 #   --skip-skills   don't add the coding skill packs (agent-skills, superpowers)
-#   --skip-plugins  only install the launchers, font and terminal profiles
-#   --skip-codex    leave Codex alone (no letscode, no Codex mentor)
+#   --skip-plugins  only install the letscode command, font and terminal profiles
+#   --skip-codex    leave Codex alone (no Codex mentor or Terminal profile)
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -83,7 +83,7 @@ if ! $skip_plugins && ! $skip_skills; then
   done
 fi
 
-$skip_plugins && warn "plugins skipped: the model list in ccode needs the ccode-hud plugin 0.5.0 or later"
+$skip_plugins && warn "plugins skipped: the model list needs the ccode-hud plugin 0.5.0 or later"
 
 # ---------------------------------------------------------------- mentor read permission
 # The mentor skill loads its reference files from the plugin folder, which is outside your project, so Claude
@@ -109,29 +109,31 @@ PY
 fi
 
 # ---------------------------------------------------------------- launcher
-step "ccode launcher"
-mkdir -p "$HOME/.local/bin"
-target="$HOME/.local/bin/ccode"
-if [ -f "$target" ] && ! cmp -s "$target" "$REPO_DIR/extras/ccode"; then
-  cp "$target" "$target.bak"
-  ok "backed up your existing ccode to $target.bak"
-fi
-install -m 755 "$REPO_DIR/extras/ccode" "$target"
-ok "installed $target"
-install -m 755 "$REPO_DIR/extras/ccode-boot" "$HOME/.local/bin/ccode-boot"
-install -m 755 "$REPO_DIR/extras/ccode-models" "$HOME/.local/bin/ccode-models"
-ok "installed ~/.local/bin/ccode-models (the model list beside the chat)"
-if ! $skip_codex; then
-  if [ -f "$HOME/.local/bin/letscode" ] && ! cmp -s "$HOME/.local/bin/letscode" "$REPO_DIR/extras/letscode"; then
-    cp "$HOME/.local/bin/letscode" "$HOME/.local/bin/letscode.bak"
-    ok "backed up your existing letscode to ~/.local/bin/letscode.bak"
+step "letscode launcher"
+lib="$HOME/.local/share/letscode"
+mkdir -p "$HOME/.local/bin" "$lib"
+for f in letscode letscode-hud ccode ccode-boot ccode-models; do
+  install -m 755 "$REPO_DIR/extras/$f" "$lib/$f"
+done
+# letscode is the only command. Its parts stay in $lib, out of PATH; earlier versions put them in ~/.local/bin.
+for old in ccode ccode-boot ccode-models letscode-hud; do
+  file="$HOME/.local/bin/$old"
+  if [ -f "$file" ] && grep -qE 'CCODE_|ccode-hud|ccode-boot|letscode' "$file"; then
+    rm -f "$file"
+    ok "removed the old command $old"
   fi
-  install -m 755 "$REPO_DIR/extras/letscode" "$HOME/.local/bin/letscode"
-  install -m 755 "$REPO_DIR/extras/letscode-hud" "$HOME/.local/bin/letscode-hud"
-  ok "installed ~/.local/bin/letscode and its project sidebar (Codex)"
-  command -v codex >/dev/null 2>&1 || warn "codex is not on PATH yet; letscode needs the Codex CLI"
+done
+target="$HOME/.local/bin/letscode"
+if [ -f "$target" ] && [ ! -L "$target" ] && ! grep -q 'ccode-boot' "$target"; then
+  cp "$target" "$target.bak"
+  ok "backed up your existing letscode to $target.bak"
 fi
-ok "installed the rotating aicode logo"
+rm -f "$target"
+ln -s "$lib/letscode" "$target"
+ok "installed $target"
+if ! $skip_codex && ! command -v codex >/dev/null 2>&1; then
+  warn "codex is not on PATH yet; letscode codex needs the Codex CLI"
+fi
 
 case ":$PATH:" in
   *":$HOME/.local/bin:"*) ;;
@@ -224,7 +226,7 @@ EOF
 ,
     {
       "name": "$CODEX_PROFILE_NAME",
-      "commandline": "wsl.exe -d $WSL_DISTRO_NAME --cd ~ -- bash -lic \"CCODE_WT_PROFILE=1 ~/.local/bin/letscode; exec bash\"",
+      "commandline": "wsl.exe -d $WSL_DISTRO_NAME --cd ~ -- bash -lic \"CCODE_WT_PROFILE=1 ~/.local/bin/letscode codex; exec bash\"",
       "icon": "⚡",
 $appearance
     },
@@ -246,13 +248,13 @@ EOF
 $distro_update
     {
       "name": "$PROFILE_NAME",
-      "commandline": "wsl.exe -d $WSL_DISTRO_NAME --cd ~ -- bash -lic \"CCODE_WT_PROFILE=1 ~/.local/bin/ccode; exec bash\"",
+      "commandline": "wsl.exe -d $WSL_DISTRO_NAME --cd ~ -- bash -lic \"CCODE_WT_PROFILE=1 ~/.local/bin/letscode claude; exec bash\"",
       "icon": "🤖",
 $appearance
     },
     {
       "guid": "{6f0a2c1e-7d43-4b58-9a86-2f1c5e0b7a94}",
-      "name": "ccode Side",
+      "name": "letscode Side",
       "commandline": "wsl.exe -d $WSL_DISTRO_NAME --cd ~",
       "icon": "🤖",
 $appearance
@@ -261,7 +263,7 @@ $appearance
 }
 EOF
   ok "added profile (restart Windows Terminal to see it)"
-  if [ -n "$codex_profile" ]; then ok "added the \"$CODEX_PROFILE_NAME\" profile (runs letscode)"; fi
+  if [ -n "$codex_profile" ]; then ok "added the \"$CODEX_PROFILE_NAME\" profile (runs letscode codex)"; fi
   if [ -n "$distro_guid" ]; then
     ok "\"$WSL_DISTRO_NAME\" profile also gets FiraCode and the background"
   else
@@ -273,12 +275,12 @@ else
 fi
 
 step "Done"
-echo "    Restart your terminal, then run:  ccode"
-echo "    Close ccode windows that are already open; they keep the old plugin until then."
+echo "    Restart your terminal, then run:  letscode claude"
+echo "    Close Claude windows that are already open; they keep the old plugin until then."
 if ! $skip_codex; then
-  echo "    Or use one command for both:  letscode claude  or  letscode codex"
-  echo "    To reopen a saved conversation:  letscode resume --all"
-  if $is_wsl; then echo "    letscode opens the Codex window and its project sidebar."; fi
+  echo "    For Codex run:  letscode codex"
+  echo "    To reopen a saved conversation:  letscode codex resume --all"
+  if $is_wsl; then echo "    It opens the Codex window and its project sidebar."; fi
   if $codex_mentor; then
     echo "    First time in Codex: type /hooks and trust the three engineering-mentor hooks, or the gate stays off."
   fi

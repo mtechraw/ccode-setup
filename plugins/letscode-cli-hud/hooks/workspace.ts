@@ -1,4 +1,4 @@
-// What the model list beside the chat shows: kept here, and published as a JSON file for extras/ccode-models to draw.
+// What the model list beside the chat shows: kept here, and published as a JSON file for extras/letscode-cli-models to draw.
 import type { EngineInterface, Timer } from 'claude-code'
 
 import { tierOf } from './route'
@@ -12,7 +12,7 @@ export type WorkspaceState = {
   context?: { tokens?: number | null; window: number }
   limits?: { kind: string; percentUsed: number; resetsAt?: string | null }[]
   fiveHour: { percentUsed: number; resetsAt: string | null } | null
-  route: { mode: 'auto' | 'forced'; reason: string }
+  route: { mode: 'auto' | 'forced'; reason: string; effort?: string }
   main: { model: string; isWorking: boolean } | null
   agents: { id: string; model: string; label: string; isWorking: boolean; endedAt: number | null; status: string; startedAt: number; activity: number; tokens?: number; effort?: string | number }[]
   /** By model id: input, output and cache writes. Cache reads are left out: they repeat the same chat on every step. */
@@ -37,7 +37,7 @@ export function addUsage(state: WorkspaceState, usage: Usage): WorkspaceState {
 
 /** The run ID comes from the launcher and names a file, so anything but its exact format is refused. */
 export function statePath(home: string, runId: string): string | null {
-  return /^ccode-[0-9]+-[0-9]+$/.test(runId) ? `${home}/.local/state/ccode/${runId}.json` : null
+  return /^letscode-cli-[0-9]+-[0-9]+$/.test(runId) ? `${home}/.local/state/letscode-cli/${runId}.json` : null
 }
 
 let path: string | null = null
@@ -53,8 +53,8 @@ export function noteCache(until: number): void {
   state = { ...state, loadedUntil: until / 1000 }
 }
 
-export function noteRoute(mode: 'auto' | 'forced', reason: string): void {
-  state = { ...state, route: { mode, reason } }
+export function noteRoute(mode: 'auto' | 'forced', reason: string, effort?: string): void {
+  state = { ...state, route: { mode, reason, effort } }
 }
 
 /** A null model keeps the last one shown. */
@@ -125,7 +125,7 @@ export async function publish($: EngineInterface): Promise<void> {
 }
 
 export async function startWorkspace($: EngineInterface): Promise<void> {
-  const [home, runId] = await Promise.all([$.env.get('HOME'), $.env.get('CCODE_RUN_ID')])
+  const [home, runId] = await Promise.all([$.env.get('HOME'), $.env.get('LETSCODE_CLI_RUN_ID')])
   path = home && runId ? statePath(home, runId) : null
   if (path) state = { ...EMPTY, cwd: await $.session.cwd() }
   await publish($)

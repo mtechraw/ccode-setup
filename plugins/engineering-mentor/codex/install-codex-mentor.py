@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Installs the engineering-mentor for Codex: skill, global rules and gate hook. Safe to re-run.
 
-  ~/.agents/skills/engineering-mentor   the skill (an older copy is moved to ~/.local/share/ccode/backups/ first)
+  ~/.agents/skills/engineering-mentor   the skill (an older copy is moved to ~/.local/share/letscode-cli/backups/ first)
   ~/.codex/hooks/engineering-mentor/    mentor-gate.py and the rules text, copied (stable paths, so hook trust survives updates)
   ~/.codex/hooks.json                   SessionStart (rules), UserPromptSubmit and PreToolUse (gate); other hooks are kept
 
@@ -20,7 +20,7 @@ CODEX_HOME = os.environ.get("CODEX_HOME") or os.path.join(HOME, ".codex")
 SKILL_DST = os.path.join(HOME, ".agents", "skills", "engineering-mentor")
 HOOK_DIR = os.path.join(CODEX_HOME, "hooks", "engineering-mentor")
 HOOKS_JSON = os.path.join(CODEX_HOME, "hooks.json")
-BACKUPS = os.path.join(HOME, ".local", "share", "ccode", "backups")
+BACKUPS = os.path.join(HOME, ".local", "share", "letscode-cli", "backups")
 MARK = "hooks/engineering-mentor/"  # identifies our entries in hooks.json
 
 
@@ -80,7 +80,7 @@ def install_hooks_json():
     if json.dumps(config, sort_keys=True) == before:
         return f"{HOOKS_JSON} already has the mentor hooks"
     if os.path.exists(HOOKS_JSON):
-        shutil.copy(HOOKS_JSON, HOOKS_JSON + ".bak-ccode")
+        shutil.copy(HOOKS_JSON, HOOKS_JSON + ".bak-letscode-cli")
     tmp = HOOKS_JSON + ".tmp"
     with open(tmp, "w") as f:
         json.dump(config, f, indent=2)

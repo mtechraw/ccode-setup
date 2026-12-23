@@ -3,8 +3,8 @@ import { expect, test } from 'claude-code/testing'
 import { addUsage, EMPTY, statePath } from '../hooks/workspace'
 import { engine, OPUS } from './engine'
 
-const FILE = '/home/m/.local/state/ccode/ccode-12-34.json'
-const RUN = { env: { CCODE_RUN_ID: 'ccode-12-34' } }
+const FILE = '/home/m/.local/state/letscode-cli/letscode-cli-12-34.json'
+const RUN = { env: { LETSCODE_CLI_RUN_ID: 'letscode-cli-12-34' } }
 const HAIKU = 'claude-haiku-5-5'
 
 const stateOf = (e: any, path = FILE) => JSON.parse(e.world.written.get(path))
@@ -17,8 +17,8 @@ test('tokens add up for each model: input, output and cache writes', () => {
 })
 
 test('only a well-formed run ID names a file', () => {
-  expect(statePath('/home/m', 'ccode-12-34')).toBe(FILE)
-  expect(['../x', 'ccode-1', '', 'ccode-1-2/../../x'].map(id => statePath('/home/m', id))).toEqual([null, null, null, null])
+  expect(statePath('/home/m', 'letscode-cli-12-34')).toBe(FILE)
+  expect(['../x', 'letscode-cli-1', '', 'letscode-cli-1-2/../../x'].map(id => statePath('/home/m', id))).toEqual([null, null, null, null])
 })
 
 test('the list shows the model that answered, and why it was picked', async ($, on) => {
@@ -119,13 +119,13 @@ test('a full disk does not break the turn', async ($, on) => {
 })
 
 test('each window writes its own file, and /clear keeps it', async ($, on) => {
-  const e = engine($, on, { env: { CCODE_RUN_ID: 'ccode-56-78' } })
+  const e = engine($, on, { env: { LETSCODE_CLI_RUN_ID: 'letscode-cli-56-78' } })
   await e.start()
   await e.ask('hi')
   await $.session.end({ reason: 'clear', sessionId: 's1', resume: {} } as any)
   e.world.sessionId = 's2'
   await e.ask('hi again')
-  expect([...e.world.written.keys()]).toEqual(['/home/m/.local/state/ccode/ccode-56-78.json'])
+  expect([...e.world.written.keys()]).toEqual(['/home/m/.local/state/letscode-cli/letscode-cli-56-78.json'])
 })
 
 test('without a run ID nothing is written', async ($, on) => {

@@ -28,7 +28,7 @@ The skill's reference files live in the plugin folder, outside your project. `in
 ```json
 {
   "permissions": {
-    "allow": ["Read(~/.claude/plugins/cache/ccode-setup/engineering-mentor/**)"]
+    "allow": ["Read(~/.claude/plugins/cache/letscode-cli/engineering-mentor/**)"]
   }
 }
 ```

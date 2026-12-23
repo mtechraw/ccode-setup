@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The model list beside a `letscode claude` chat: which models are working, on what, and how much they have used.
 
-Usage: ccode-models <run-id> <ccode-pid>
-It only displays. The ccode-hud plugin writes ~/.local/state/ccode/<run-id>.json, and this redraws when it changes.
-It ends, and removes that file, when the ccode process ends.
+Usage: letscode-cli-models <run-id> <letscode-cli-pid>
+It only displays. The letscode-cli-hud plugin writes ~/.local/state/letscode-cli/<run-id>.json, and this redraws when it changes.
+It ends, and removes that file, when the letscode-cli process ends.
 """
 import json
 import os
@@ -17,8 +17,8 @@ import time
 import unicodedata
 from datetime import datetime
 
-FOLDER = os.path.expanduser("~/.local/state/ccode")
-RUN_ID = re.compile(r"ccode-[0-9]+-[0-9]+")
+FOLDER = os.path.expanduser("~/.local/state/letscode-cli")
+RUN_ID = re.compile(r"letscode-cli-[0-9]+-[0-9]+")
 TIERS = ("opus", "sonnet", "haiku")
 SHOW_ENDED_S = 5
 WAIT_S = 20  # the boot screen and Claude's own start come first
@@ -26,10 +26,10 @@ OLD_FILE_S = 7 * 86_400
 
 ESC = "\x1b["
 # The palette of the Codex sidebar (letscode-hud), so both tools look alike.
-WHITE, GREY = "38;2;255;255;255", "38;2;145;143;136"
-BORDER, TITLE = "38;2;85;85;80", "1;38;2;117;184;255"
+TEXT, GREY = "37", "38;2;147;159;177"
+BORDER, TITLE = "38;2;94;110;130", "1;38;2;117;184;255"
 GREEN, AMBER = "1;38;2;127;213;118", "1;38;2;255;215;135"
-BOLD = "1;" + WHITE
+BOLD = "1;" + TEXT
 CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
 
 
@@ -110,7 +110,7 @@ def card(width, title, aside, body, framed=True):
         tone = TITLE if title == "MODELS" else "1;38;2;190;154;255"
         lines.append(line(width, ("● " + title, tone), right=right))
     for left, right in body:
-        lines.append(line(width, *left, right=right or (("", WHITE),)))
+        lines.append(line(width, *left, right=right or (("", TEXT),)))
     return lines
 
 def limit_card(state, width, framed):
@@ -161,11 +161,11 @@ def models_card(rows, tokens, width, show_tasks, framed):
         name = display_name(next((m for m in tokens if tier_of(m) == key), model) if model == key else model)
         doing = "working" if is_working else {"main": "ready", "helper": "done"}.get(role, "idle")
         amount = compact(used) if used else ""
-        right = [(amount, WHITE if role else GREY)]
+        right = [(amount, TEXT if role else GREY)]
         if width >= 42:  # the dot says it too
             right = [(f"{doing:<7}", GREEN if is_working else GREY), (f"{amount:>6}", right[0][1])]
         body.append(([("● " if is_working else "○ ", TITLE if is_working else GREY),
-                      (f"{name:<12}", BOLD if role else GREY), (role, WHITE)], right))
+                      (f"{name:<12}", BOLD if role else GREY), (role, TEXT)], right))
         if task and show_tasks:
             body.append(([(f"  {task}", GREY)], ()))
     total = sum(tokens.values())
@@ -177,8 +177,8 @@ def render(state, width, now, waited=0, height=None):
     if state is None:
         if waited < WAIT_S:
             return [line(width, ("◆ ", AMBER), ("waiting for Claude…", GREY))]
-        help_text = (("No data from the ccode-hud plugin. If the chat has started, update the plugin:", AMBER),
-                     ("claude plugin update ccode-hud@ccode-setup", WHITE), ("Then close this window and run letscode claude again.", AMBER))
+        help_text = (("No data from the letscode-cli-hud plugin. If the chat has started, update the plugin:", AMBER),
+                     ("claude plugin update letscode-cli-hud@letscode-cli", TEXT), ("Then close this window and run letscode claude again.", AMBER))
         return [line(width, (part, color)) for text, color in help_text for part in textwrap.wrap(text, width, break_on_hyphens=False)]
 
     tokens = {m: n for m, n in as_dict(state.get("tokens")).items() if isinstance(n, int)}
@@ -186,10 +186,12 @@ def render(state, width, now, waited=0, height=None):
     is_working = any(row[2] for row in rows)
     status = ("● Working", GREEN) if is_working else ("● Ready", AMBER)
     header = [line(width, ("Claude", BOLD), ("   a activity", GREY), right=[status])]
-    reason = clean(as_dict(state.get("route")).get("reason", ""))
+    route = as_dict(state.get("route"))
+    reason = clean(route.get("reason", ""))
+    effort = clean(route.get("effort", ""))
     reason = "you chose the model" if reason == "you chose it" else reason
     framed = width >= 24
-    why = card(width, "WHY THIS MODEL", "", [([(reason[:1].upper() + reason[1:], WHITE)], ())], framed) if reason else []
+    why = card(width, "WHY THIS MODEL", effort + " effort" if effort else "", [([(reason[:1].upper() + reason[1:], TEXT)], ())], framed) if reason else []
     limit = limit_card(state, width, framed)
     models = models_card(rows, tokens, width, True, framed)
     brief = models_card(rows, tokens, width, False, framed)
@@ -233,7 +235,7 @@ def remove_old_files(folder, now):
 
 def main(args):
     if len(args) != 2 or not RUN_ID.fullmatch(args[0]) or not args[1].isdigit():
-        print("Usage: ccode-models <run-id> <ccode-pid>", file=sys.stderr)
+        print("Usage: letscode-cli-models <run-id> <letscode-cli-pid>", file=sys.stderr)
         return 2
     path, pid = os.path.join(FOLDER, f"{args[0]}.json"), int(args[1])
     remove_old_files(FOLDER, time.time())

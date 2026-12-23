@@ -41,7 +41,7 @@ For a quick question, open a chat in your project and ask it. For a change that 
 
 ### Which parts do I need?
 
-- **Launcher** means the `letscode` command you run in a shell. The GitHub repository is called `letscode-cli`. The Claude plugin marketplace still uses the ID `ccode-setup`.
+- **Launcher** means the `letscode` command you run in a shell. The GitHub repository and Claude plugin marketplace both use `letscode-cli`.
 - **Router** means the part that chooses a model inside the client you started. Starting Claude never switches the conversation to Codex, or vice versa.
 - **Helper** means a temporary AI worker in the current chat. An explorer can trace a function while a reviewer checks a patch. Helper calls can consume account usage.
 - **Task** means a named, persistent record with a goal, file scope, verification steps, progress notes and a Git worktree. A task can outlive a chat. A helper can finish without changing a task’s status.
@@ -71,6 +71,8 @@ Interactive launches show the rotating **aicode by mukesh** logo for two seconds
 On Linux and macOS, both commands run in your current terminal. Windows without WSL is not supported.
 
 ## Install
+
+Run `./install.sh` in a terminal to see numbered steps, green progress bars and a summary with elapsed time. Each bar counts operations within that step. A spinner marks work with an unknown duration. Set `NO_COLOR=1` to disable color. Redirecting output automatically switches to plain logs.
 
 Choose the installation that fits your workflow. All paths use Git, Bash and Python 3.9 or later with the standard `curses` module. Use a UTF-8 terminal for the symbols and a 256-colour terminal for the full diff palette.
 
@@ -175,12 +177,11 @@ letscode runs inside WSL and opens its windows in Windows Terminal.
 |---|---|
 | Adds this repository as a plugin marketplace and installs both plugins | Claude Code's user settings |
 | Installs the [agent-skills](https://github.com/addyosmani/agent-skills) and superpowers skill packs | Claude Code's user settings; they also work in plain `claude` |
-| Adds one read-only permission for the mentor's own files | `~/.claude/settings.json` (backup: `settings.json.bak-ccode`) |
+| Adds one read-only permission for the mentor's own files | `~/.claude/settings.json` (backup: `settings.json.bak-letscode-cli`) |
 | Installs the `letscode` command | `~/.local/bin/letscode`, with its parts in `~/.local/share/letscode` |
-| Removes the separate commands of earlier versions (`ccode`, `ccode-boot`, `ccode-models`, `letscode-hud`) | `~/.local/bin`; a different program with the same name is left alone |
 | Installs FiraCode Nerd Font | your user fonts; no administrator rights needed |
 | Sets up the mentor for Codex, if Codex is installed | `~/.agents/skills` and `~/.codex` |
-| On WSL, adds Windows Terminal profiles, and sets white-on-black colors and the font for your Linux profile | a separate Terminal fragment; your Terminal `settings.json` is not edited |
+| On WSL, adds LetsCode profiles with FiraCode Nerd Font and the **LetsCode Charcoal** scheme. Pale blue text, a mint cursor and colorful accents sit on dark charcoal (`#181818`) | A Windows Terminal fragment leaves your regular Debian or other WSL profile and `settings.json` alone. |
 
 You can run it again safely. Options:
 
@@ -198,11 +199,11 @@ In Claude Code:
 
 ```
 /plugin marketplace add mtechraw/letscode-cli
-/plugin install ccode-hud@ccode-setup
-/plugin install engineering-mentor@ccode-setup
+/plugin install letscode-cli-hud@letscode-cli
+/plugin install engineering-mentor@letscode-cli
 ```
 
-Install just one of them if that's all you want. `ccode-hud` only works in sessions started with `letscode claude`; run `./install.sh --skip-plugins` to add that command.
+Install just one of them if that's all you want. `letscode-cli-hud` only works in sessions started with `letscode claude`; run `./install.sh --skip-plugins` to add that command.
 
 To offer the plugins to everyone who opens a shared project, merge [`extras/team-project-settings.json`](extras/team-project-settings.json) into its `.claude/settings.json`.
 
@@ -263,17 +264,17 @@ On WSL, the interactive chat stays on the left. The right side contains two pane
 - **Terminal:** a normal shell in the same folder. It stays open when the chat ends; close it with `exit`.
 - **Model list:** the model on the chat (`main`) and on helpers (`sub`), what each has used in this session, and why the model was picked. It closes with the chat. The 5h limit is one figure for your whole account, because Claude Code doesn't report it per model.
 
-Your folder and arguments carry over to the new window. Environment variables set only in that shell don't; use `CCODE_NO_PANES=1` when you need them.
+Your folder and arguments carry over to the new window. Environment variables set only in that shell don't; use `LETSCODE_CLI_NO_PANES=1` when you need them.
 
 ### Settings
 
-Set a variable before the command to try it for one launch. For example, `LETSCODE_MAX_AGENTS=2 CCODE_NO_PANES=1 letscode codex` opens Codex in this terminal with a two-helper limit. To keep a setting, export it in the shell profile used by your launcher. A separate Windows Terminal pane can have its own environment.
+Set a variable before the command to try it for one launch. For example, `LETSCODE_MAX_AGENTS=2 LETSCODE_CLI_NO_PANES=1 letscode codex` opens Codex in this terminal with a two-helper limit. To keep a setting, export it in the shell profile used by your launcher. A separate Windows Terminal pane can have its own environment.
 
 | Variable | Effect |
 |---|---|
-| `CCODE_NO_PANES=1` | Stays in the current terminal, without side panes |
-| `CCODE_NO_BOOT=1` | Skips the boot screen (any key also skips it) |
-| `CCODE_NO_HUD=1` | Suppress the Codex model pane on WSL while keeping the shell |
+| `LETSCODE_CLI_NO_PANES=1` | Stays in the current terminal, without side panes |
+| `LETSCODE_CLI_NO_BOOT=1` | Skips the boot screen (any key also skips it) |
+| `LETSCODE_CLI_NO_HUD=1` | Suppress the Codex model pane on WSL while keeping the shell |
 | `LETSCODE_NO_ROUTER=1` | Open Codex without the routing relay or its temporary helper settings |
 | `LETSCODE_NO_PREVIEW=1` | Hide the automatic diff preview below the model list. The activity view can still display diffs. |
 | `LETSCODE_MAX_AGENTS` | Concurrent helpers per session, 1–12, default 3 |
@@ -402,6 +403,10 @@ Type `/` in the chat to see all of them. The two packs are independent projects 
 
 ## How models are chosen
 
+Both launchers use the same request rating to choose reasoning effort for the main answer. Quick lookups use **low**, everyday coding uses **medium**, and complex changes use **high**. Borderline requests use the higher level. A simple “continue” keeps the previous effort. The model pane shows the requested level. Claude may cap or omit it, and Codex uses the model's advertised default if the level is unavailable.
+
+On turns where Codex keeps Astra without a rating, it estimates effort locally from the request. This adds no model calls. Manual model selection and mentor sessions bypass automatic effort selection. To keep the model automatic and set effort yourself, launch with `letscode claude --effort high` or `letscode codex -c 'model_reasoning_effort="high"'`.
+
 ### Claude
 
 Haiku rates eligible prompts. The router uses the request, recent context, cached conversation and any manual selection to decide which model answers.
@@ -418,7 +423,7 @@ Haiku rates eligible prompts. The router uses the request, recent context, cache
 - In a chat over 90,000 tokens the model never moves down, because loading the chat into another model costs more than it saves.
 - During a mentor task the choice is off, and your own `/model` answers.
 
-**Privacy and cost:** a rating sends the start and end of your question and the end of the last answer to Haiku, through your own Claude account. It counts toward your usage. The project has no telemetry, and the model list is a private file in `~/.local/state/ccode` that never contains your messages.
+**Privacy and cost:** a rating sends the start and end of your question and the end of the last answer to Haiku, through your own Claude account. It counts toward your usage. The project has no telemetry, and the model list is a private file in `~/.local/state/letscode-cli` that never contains your messages.
 
 ### Codex
 
@@ -454,7 +459,7 @@ The relay uses the experimental Codex app server over a private Unix socket. See
 | Data | Location and lifetime |
 |---|---|
 | Installed commands and modules | `~/.local/bin/letscode` and `~/.local/share/letscode/`, updated by the installer |
-| Claude model pane | Per-run JSON under `~/.local/state/ccode/` with the working directory, model choices, usage and helper descriptions. Normally removed when the pane closes. |
+| Claude model pane | Per-run JSON under `~/.local/state/letscode-cli/` with the working directory, model choices, usage and helper descriptions. Normally removed when the pane closes. |
 | Codex relay | Private temporary folder containing the local socket, helper configuration and display snapshot. The client maintains its own session history. |
 | Named tasks | `letscode/tasks/NAME/` under the directory printed by `git rev-parse --git-common-dir`. Shared across that repository’s worktrees and retained after cleanup. |
 | Activity view | Reads local Git changes and task data. Its diff preview can show sensitive tracked content. Hide it with `LETSCODE_NO_PREVIEW=1` before screen sharing. |
@@ -463,7 +468,9 @@ The AI clients send requests to their providers using your account. Automatic ra
 
 ## Update
 
-Open your existing clone. If you cloned it before the rename, the folder may still be called `ccode-setup`. You can keep that folder and update its remote once with `git remote set-url origin https://github.com/mtechraw/letscode-cli.git`. The command remains `letscode` and the Claude marketplace ID remains `ccode-setup` so existing plugin settings keep working.
+Open your existing clone. If its remote points to the old repository, run `git remote set-url origin https://github.com/mtechraw/letscode-cli.git` first.
+
+The installer detects a renamed marketplace from this checkout or GitHub repository. It disables duplicate user plugins after their replacements are enabled. It keeps the old marketplace and plugin data. Update any project plugin IDs to match [the shared settings](extras/team-project-settings.json). In shell startup files, use `LETSCODE_CLI_NO_BOOT`, `LETSCODE_CLI_NO_PANES` and `LETSCODE_CLI_NO_HUD` for the launcher switches. The command remains `letscode`.
 
 ```bash
 git pull --ff-only
@@ -477,7 +484,7 @@ Keep any installer flags you used previously, such as `--local`. Restart `letsco
 | Problem | Fix |
 |---|---|
 | `letscode: command not found` | Add `export PATH="$HOME/.local/bin:$PATH"` to `~/.bashrc` (or `~/.zshrc`) and open a new terminal. |
-| The model list says there's no data | Run `claude plugin update ccode-hud@ccode-setup`, close the window and run `letscode claude` again. |
+| The model list says there's no data | Run `claude plugin update letscode-cli-hud@letscode-cli`, close the window and run `letscode claude` again. |
 | The board shows no session data | Run the board from a model pane with **a**. A standalone board only monitors Git and local tasks. |
 | A new file is missing from Diff | The view compares tracked files against HEAD. Check `git status --short` for untracked files. |
 | The activity view says Git diff is unavailable | Run `git status` in the selected folder and check it has a commit. Press **[** or **]** to select another worktree. |
@@ -485,8 +492,8 @@ Keep any installer flags you used previously, such as `--local`. Restart `letsco
 | Cleanup refuses the worktree | Check `git status --short --ignored` inside the task folder. Save any needed files and review ignored build products before retrying. |
 | Codex models shows no session | Start an interactive routed session first. Check that `LETSCODE_NO_ROUTER` is unset and that the client did not fall back to plain Codex. |
 | The terminal reports a curses error | Run `python3 -c "import curses"` and check `echo "$TERM"` in an interactive terminal. Use a terminal with a matching terminfo entry. |
-| `ccode: command not found` | It was replaced by `letscode claude`. |
-| "No Windows Terminal here" | Expected on Linux, on macOS and over SSH. Set `CCODE_NO_PANES=1` to hide the message. |
+| `letscode-cli: command not found` | Use `letscode claude` or `letscode codex` to open a workspace. |
+| "No Windows Terminal here" | Expected on Linux, on macOS and over SSH. Set `LETSCODE_CLI_NO_PANES=1` to hide the message. |
 | Symbols look wrong | Choose **FiraCode Nerd Font** in your terminal's settings. |
 
 ## Uninstall
@@ -494,17 +501,17 @@ Keep any installer flags you used previously, such as `--local`. Restart `letsco
 Review `letscode team list` in each project first. Uninstalling the launcher leaves task worktrees, branches and progress notes in place. If you want to retire a completed worktree, use `letscode team clean NAME` before uninstalling.
 
 ```bash
-claude plugin uninstall ccode-hud@ccode-setup
-claude plugin uninstall engineering-mentor@ccode-setup
-claude plugin marketplace remove ccode-setup
+claude plugin uninstall letscode-cli-hud@letscode-cli
+claude plugin uninstall engineering-mentor@letscode-cli
+claude plugin marketplace remove letscode-cli
 # the skill packs, if you don't want to keep them:
 claude plugin uninstall agent-skills@addy-agent-skills
 claude plugin uninstall superpowers@anthropic-plugin-directory
 rm -f ~/.local/bin/letscode
-rm -rf ~/.local/share/letscode ~/.local/state/ccode
+rm -rf ~/.local/share/letscode ~/.local/state/letscode-cli
 ```
 
-On Windows, also delete the folder `%LOCALAPPDATA%\Microsoft\Windows Terminal\Fragments\ccode`. For Codex, see [docs/codex.md](docs/codex.md#uninstall).
+On Windows, also delete the folder `%LOCALAPPDATA%\Microsoft\Windows Terminal\Fragments\letscode-cli`. For Codex, see [docs/codex.md](docs/codex.md#uninstall).
 
 ## Development
 
@@ -512,7 +519,7 @@ The installer copies the launchers and Python modules into the user installation
 
 ```
 extras/                      launchers, boot screen, model panes, shared board, task commands and tests
-plugins/ccode-hud/           model choice, helpers and dashboard (TypeScript)
+plugins/letscode-cli-hud/           model choice, helpers and dashboard (TypeScript)
 plugins/engineering-mentor/  mentor skill, rules and gate hook
 install.sh                   the installer
 ```
@@ -520,13 +527,13 @@ install.sh                   the installer
 Run the tests:
 
 ```bash
-claude plugin test plugins/ccode-hud
-python3 -I extras/tests/test_ccode.py
+claude plugin test plugins/letscode-cli-hud
+python3 -I extras/tests/test_letscode_cli.py
 python3 -I extras/tests/test_boot.py
 python3 -I extras/tests/test_letscode.py
 python3 -I extras/tests/test_codex_router.py
 python3 -I extras/tests/test_codex_relay.py
-python3 -I extras/tests/test_ccode_models.py
+python3 -I extras/tests/test_letscode_cli_models.py
 python3 -I extras/tests/test_install.py
 python3 -I extras/tests/test_team.py
 python3 -I plugins/engineering-mentor/tests/test_mentor_gate.py

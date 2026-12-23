@@ -150,12 +150,12 @@ class Team(unittest.TestCase):
 
     def test_terminal(self):
         self.start()
-        state = self.home / ".local/state/ccode"
+        state = self.home / ".local/state/letscode-cli"
         state.mkdir(parents=True)
-        (state / "ccode-1-2.json").write_text(json.dumps({"version": 1, "cwd": str(self.root)}))
+        (state / "letscode-cli-1-2.json").write_text(json.dumps({"version": 1, "cwd": str(self.root)}))
         for args, first in [
             (["letscode", "activity"], b""),
-            (["ccode-models", "ccode-1-2", str(os.getpid())], b"a"),
+            (["letscode-cli-models", "letscode-cli-1-2", str(os.getpid())], b"a"),
             (["letscode-hud", str(os.getpid())], b"a"),
         ]:
             with self.subTest(script=args[0]):

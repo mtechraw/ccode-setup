@@ -18,17 +18,17 @@ class Letscode(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="letscode-test-")
         self.addCleanup(shutil.rmtree, self.dir)
-        for name in ("letscode", "ccode", "ccode-boot", "ccode-models"):
+        for name in ("letscode", "letscode-cli", "letscode-cli-boot", "letscode-cli-models"):
             shutil.copy(os.path.join(EXTRAS, name), self.dir)
         for name in ("claude", "codex"):
             path = os.path.join(self.dir, name)
             with open(path, "w") as f:
-                f.write(f'#!/bin/sh\nprintf "{name} hud=$CCODE_HUD"; printf " [%s]" "$@"; echo\n')
+                f.write(f'#!/bin/sh\nprintf "{name} hud=$LETSCODE_CLI_HUD"; printf " [%s]" "$@"; echo\n')
             os.chmod(path, 0o755)
 
     def run_it(self, *args, piped=False, command=None, **overrides):
         """The last line that claude or codex printed."""
-        env = {"PATH": f"{self.dir}:/usr/bin:/bin", "HOME": self.dir, "TERM": "xterm", "CCODE_NO_BOOT": "1", "CCODE_NO_PANES": "1"}
+        env = {"PATH": f"{self.dir}:/usr/bin:/bin", "HOME": self.dir, "TERM": "xterm", "LETSCODE_CLI_NO_BOOT": "1", "LETSCODE_CLI_NO_PANES": "1"}
         env.update(overrides)
         command = [command or os.path.join(self.dir, "letscode"), *args]
         if piped:
@@ -49,7 +49,7 @@ class Letscode(unittest.TestCase):
         os.close(master)
         return out.decode().strip().splitlines()[-1]
 
-    def test_claude_opens_the_ccode_workspace(self):
+    def test_claude_opens_the_letscode_cli_workspace(self):
         self.assertEqual(self.run_it("claude"), "claude hud=1 []")
         self.assertEqual(self.run_it("claude", "--resume", "a b"), "claude hud=1 [--resume] [a b]")
 
@@ -92,7 +92,7 @@ class Letscode(unittest.TestCase):
         self.assertEqual(self.run_it("codex", "claude"), "codex hud= [claude]")
         # The same question after the new window has opened.
         payload = base64.b64encode(b"\0".join([self.dir.encode(), b"1", b"claude", b""])).decode()
-        self.assertEqual(self.run_it("--ccode-window", "ccode-1-2", payload), "codex hud= [claude]")
+        self.assertEqual(self.run_it("--letscode-cli-window", "letscode-cli-1-2", payload), "codex hud= [claude]")
 
     def test_codex_windows_terminal_shell_and_dashboard(self):
         for name, script in (
@@ -108,17 +108,17 @@ class Letscode(unittest.TestCase):
         log = os.path.join(self.dir, "wt-args")
         for no_panes, no_hud in (("0", "0"), ("0", "1"), ("1", "0")):
             with self.subTest(no_panes=no_panes, no_hud=no_hud):
-                self.run_it("--ccode-window", "ccode-1-2", payload,
-                            WSL_DISTRO_NAME="Debian", CCODE_NO_PANES=no_panes, CCODE_NO_HUD=no_hud)
+                self.run_it("--letscode-cli-window", "letscode-cli-1-2", payload,
+                            WSL_DISTRO_NAME="Debian", LETSCODE_CLI_NO_PANES=no_panes, LETSCODE_CLI_NO_HUD=no_hud)
                 if no_panes == "1":
                     self.assertFalse(os.path.exists(log))
                     continue
                 with open(log) as f:
                     args = f.read().splitlines()
                 os.unlink(log)
-                self.assertEqual(args[3:8], ["-w", "ccode-1-2", "split-pane", "-V", "--size"])
-                terminal = args.index("--ccode-terminal")
-                self.assertEqual(args[terminal - 1], os.path.join(self.dir, "ccode"))
+                self.assertEqual(args[3:8], ["-w", "letscode-cli-1-2", "split-pane", "-V", "--size"])
+                terminal = args.index("--letscode-cli-terminal")
+                self.assertEqual(args[terminal - 1], os.path.join(self.dir, "letscode-cli"))
                 self.assertEqual(base64.b64decode(args[terminal + 1]), os.fsencode(self.dir) + b"\0")
                 self.assertEqual(args[-2:], ["move-focus", "left"])
                 if no_hud == "0":

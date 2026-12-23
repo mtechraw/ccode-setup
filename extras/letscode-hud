@@ -291,6 +291,8 @@ def model_rows(models, width):
         rows.append((label, "working" if working else "text" if role != "idle" else "muted"))
         if width < 38:
             rows.append((clip(f"  {info}  {tokens}", width), "muted"))
+        if role == "main" and item.get("effort"):
+            rows.append((clip(f"  Effort · {item['effort']}", width), "muted"))
         if item.get("reason"):
             rows.append((clip("  " + item["reason"], width), "muted"))
     return rows or [("Waiting for model data…", "muted")]

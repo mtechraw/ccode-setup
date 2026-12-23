@@ -12,7 +12,7 @@ import sys
 import termios
 from pathlib import Path
 
-from codex_router import LUNA, RULES, SCHEMA, Router, helper_args, prompt
+from codex_router import LUNA, RULES, SCHEMA, Router, catalog_effort, helper_args, prompt
 
 LIMIT = 64 * 1024 * 1024
 GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -111,6 +111,7 @@ class Rater:
 
     def __init__(self):
         self.lock = asyncio.Lock()
+        self.efforts = {}
 
     async def read(self):
         raw = await self.proc.stdout.readline()
@@ -140,6 +141,8 @@ class Rater:
         while True:
             page = await self.call("model/list", cursor=cursor)
             models.update(m["id"] for m in page["data"] if not m.get("hidden"))
+            self.efforts.update({m["id"]: catalog_effort(m) for m in page["data"]
+                                 if not m.get("hidden") and "supportedReasoningEfforts" in m})
             cursor = page.get("nextCursor")
             if not cursor:
                 return models, config.get("model")
@@ -173,6 +176,23 @@ class Rater:
                     self.proc.kill()
                 self.proc = None
                 raise
+
+
+def configured_effort(args):
+    level = None
+    for i, arg in enumerate(args):
+        if arg == "--":
+            break
+        if arg in ("-c", "--config"):
+            value = "".join(args[i + 1:i + 2])
+        elif arg.startswith(("-c", "--config=")):
+            value = arg.removeprefix("--config=").removeprefix("-c").lstrip("=")
+        else:
+            continue
+        key, _, raw = value.partition("=")
+        if key.strip() == "model_reasoning_effort":
+            level = raw.strip().strip(chr(34) + "'")
+    return level
 
 
 def pinned(args):
@@ -265,6 +285,8 @@ async def launch(folder, args, recovery):
         router = Router(folder, mentor, rater,
                         lambda msg: proc.stdin.write(encoded(msg) + b"\n"),
                         lambda msg: writer.write(frame(encoded(msg))))
+        router.efforts.update(rater.efforts)
+        router.fixed_effort = configured_effort(args)
         router.models, router.configured, router.pinned = models, configured, pinned(args)
         try:
             await bridge(reader, writer, proc, router)

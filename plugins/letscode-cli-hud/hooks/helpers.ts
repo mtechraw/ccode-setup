@@ -1,4 +1,4 @@
-// The parallel helpers of a ccode session, and the limit on how many subagents run at once.
+// The parallel helpers of a letscode-cli session, and the limit on how many subagents run at once.
 import type { EngineInterface, On } from 'claude-code'
 
 import { tierOf, type Tier } from './route'
@@ -52,7 +52,7 @@ const HELPERS = [
 
 // Sent once at the start of a chat. It must never vary: a changed system prompt loses the whole prompt cache.
 const instruction = () => `# Parallel helpers
-Split independent work between subagents and start them in parallel, at most ${maxRunning} at once: ccode-hud:quick for searching, listing and running checks; ccode-hud:builder for normal coding, tests and docs; ccode-hud:expert for hard, separate parts. Use ccode-hud:explorer to trace code, ccode-hud:sweep for exhaustive searches and ccode-hud:researcher for sourced research. Give builders a scope, expected result and checks. For a letscode team task, supply its worktree and task name, share progress through letscode team note, and have ccode-hud:reviewer inspect the diff before integration. Do small jobs yourself. During an engineering-mentor task, follow the mentor's rules on subagents and models instead.`
+Split independent work between subagents and start them in parallel, at most ${maxRunning} at once: letscode-cli-hud:quick for searching, listing and running checks; letscode-cli-hud:builder for normal coding, tests and docs; letscode-cli-hud:expert for hard, separate parts. Use letscode-cli-hud:explorer to trace code, letscode-cli-hud:sweep for exhaustive searches and letscode-cli-hud:researcher for sourced research. Give builders a scope, expected result and checks. For a letscode team task, supply its worktree and task name, share progress through letscode team note, and have letscode-cli-hud:reviewer inspect the diff before integration. Do small jobs yourself. During an engineering-mentor task, follow the mentor's rules on subagents and models instead.`
 
 let isEnabled = false
 let starting = 0
@@ -85,7 +85,7 @@ export function connectHelpers(on: On): void {
       return result
     }
     // Reserved before the list is read, so spawns made at the same moment see each other.
-    const helper = HELPERS.find(h => e.subagentType === 'ccode-hud:' + h.name)
+    const helper = HELPERS.find(h => e.subagentType === 'letscode-cli-hud:' + h.name)
     const tier = tierOf(e.model ?? helper?.model ?? e.parentModel)
     const pending = tier ? reservations.get(tier) ?? 0 : 0
     if (tier) reservations.set(tier, pending + 1)
@@ -116,6 +116,6 @@ export function connectHelpers(on: On): void {
   on('prompt.compose', async ($, e, next) => {
     const composed = await next(e)
     if (!isEnabled || !e.tools.includes('Agent')) return composed
-    return { sections: [...composed.sections, { id: 'ccode-hud:helpers', text: instruction(), scope: 'session' as const }] }
+    return { sections: [...composed.sections, { id: 'letscode-cli-hud:helpers', text: instruction(), scope: 'session' as const }] }
   })
 }

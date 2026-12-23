@@ -4,7 +4,7 @@
 
 ## The command
 
-`letscode codex` shows the rotating **aicode by mukesh** logo for two seconds (press any key to skip or set `CCODE_NO_BOOT=1`) and starts `codex`. Arguments are passed on, for example `letscode codex resume --last`.
+`letscode codex` shows the rotating **aicode by mukesh** logo for two seconds (press any key to skip or set `LETSCODE_CLI_NO_BOOT=1`) and starts `codex`. Arguments are passed on, for example `letscode codex resume --last`.
 
 ## Automatic model choice
 
@@ -30,7 +30,7 @@ Luna rates an eligible new request at low effort in an ephemeral thread with too
 
 Ask Codex to use `quick`, `explorer` or `sweep` for lookups and searches, `researcher` for sourced investigation, `reviewer` for independent review, `builder` for implementation and `expert` for difficult problems. The launcher creates temporary [agent configuration files](https://developers.openai.com/codex/config-reference/) and sets `agents.max_concurrent_threads_per_session` to three by default. Set `LETSCODE_MAX_AGENTS` to 1–12 to adjust the session limit. It leaves your personal agent files alone. Codex decides when to delegate.
 
-On WSL, Windows Terminal opens the chat on the left and a shell above the model dashboard on the right. The shell starts in the chat's working directory. Set `CCODE_NO_HUD=1` in your WSL profile to hide the dashboard, or run `CCODE_NO_PANES=1 letscode codex` to keep the chat in your current terminal.
+On WSL, Windows Terminal opens the chat on the left and a shell above the model dashboard on the right. The shell starts in the chat's working directory. Set `LETSCODE_CLI_NO_HUD=1` in your WSL profile to hide the dashboard, or run `LETSCODE_CLI_NO_PANES=1 letscode codex` to keep the chat in your current terminal.
 
 On Linux and macOS, run `letscode codex models` in another terminal. If several sessions are open, use `letscode codex models PID` with a listed process ID. Press **1–6** for Models, Overview, Metrics, Files, Commands and History. Use the arrow keys or Page Up/Down to scroll and **q** to close the dashboard.
 
@@ -50,9 +50,9 @@ Codex can't install this repository's Claude plugin, so `install.sh` copies the 
 
 | What | Where |
 |---|---|
-| Skill | `~/.agents/skills/engineering-mentor` (an older copy is moved to `~/.local/share/ccode/backups/`) |
+| Skill | `~/.agents/skills/engineering-mentor` (an older copy is moved to `~/.local/share/letscode-cli/backups/`) |
 | Gate and rules | `~/.codex/hooks/engineering-mentor/` |
-| Hooks | merged into `~/.codex/hooks.json`; your other hooks are kept, and the old file is saved as `hooks.json.bak-ccode` |
+| Hooks | merged into `~/.codex/hooks.json`; your other hooks are kept, and the old file is saved as `hooks.json.bak-letscode-cli` |
 
 > **First run:** type `/hooks` in Codex and trust the three engineering-mentor hooks. Codex skips new or changed hooks until you do, so the gate is off until then. Check again after an update.
 

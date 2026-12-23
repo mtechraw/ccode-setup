@@ -20,7 +20,7 @@ export type Hud = {
   isWorking: boolean
 }
 
-/** How often each tool and skill has been used across ccode sessions, plus what is available now. */
+/** How often each tool and skill has been used across letscode-cli sessions, plus what is available now. */
 export type Usage = {
   tools: Record<string, number>
   skills: Record<string, number>
@@ -56,13 +56,13 @@ export type TurnRecord = {
 }
 
 /** How the main chat's model is being chosen, and why the last one was picked. A null tier is the session's own model. */
-export type RouteView = { mode: 'auto' | 'forced'; tier: 'haiku' | 'sonnet' | 'opus' | null; reason: string }
+export type RouteView = { effort?: string; mode: 'auto' | 'forced'; tier: 'haiku' | 'sonnet' | 'opus' | null; reason: string }
 
 export type HudTab = 'overview' | 'metrics' | 'files' | 'commands' | 'history'
 
 declare module 'claude-code' {
   interface PluginState {
-    'ccode-hud': {
+    'letscode-cli-hud': {
       hud: Hud | null
       usage: Usage | null
       files: FileActivity[]

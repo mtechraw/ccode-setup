@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# One-shot installer for the ccode setup: Claude Code plugins (mentor skill, rules and gate; HUD), the `letscode` command,
-# the rotating aicode logo, FiraCode Nerd Font, and (on WSL) a "Claude Code" Windows Terminal profile with white text on black,
-# also applied to your WSL distro's own profile. On Windows Terminal, `letscode claude` opens a window with a terminal and a model list beside the chat.
+# One-shot installer for the letscode-cli setup: Claude Code plugins (mentor skill, rules and gate; HUD), the `letscode` command,
+# the rotating aicode logo, FiraCode Nerd Font, and dedicated Windows Terminal profiles on WSL.
 # For Codex: `letscode codex` and the engineering-mentor skill, rules and gate hook.
 # Safe to re-run. Usage: ./install.sh [--local] [--skip-skills] [--skip-plugins] [--skip-codex]
 #   --local         use this folder as the plugin marketplace instead of github.com/mtechraw/letscode-cli, also if that is already added
@@ -11,8 +10,7 @@
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-GITHUB_REPO="mtechraw/letscode-cli"
-MARKETPLACE="ccode-setup"
+MARKETPLACE="letscode-cli"
 PROFILE_NAME="Claude Code"
 CODEX_PROFILE_NAME="Codex"
 
@@ -31,51 +29,162 @@ for arg in "$@"; do
   esac
 done
 
-step() { printf '\n==> %s\n' "$*"; }
-warn() { printf '    ! %s\n' "$*" >&2; }
-ok()   { printf '    ✓ %s\n' "$*"; }
+# Count completed operations. External installers don't report download percentages.
+live=false
+if [[ -t 1 && -t 2 && ${TERM:-dumb} != dumb ]]; then live=true; fi
+accent='' green='' amber='' reset=''
+if $live && [[ -z ${NO_COLOR:-} ]]; then
+  accent=$'\033[1;36m'
+  green=$'\033[1;32m'
+  amber=$'\033[1;33m'
+  reset=$'\033[0m'
+fi
+
+stage=0
+stages=3  # launcher, fonts, terminal
+if ! $skip_plugins; then
+  stages=$((stages + 4))  # marketplace, two plugins, read permission
+  if ! $skip_skills; then stages=$((stages + 2)); fi
+  if ! $skip_codex; then stages=$((stages + 1)); fi
+fi
+warnings=0
+title=''
+spinner_pid=''
+started=$SECONDS
+printf '\n  %s>_ letscode-cli%s   /   setup\n' "$accent" "$reset"
+
+stop_spinner() {
+  if [[ -n $spinner_pid ]]; then
+    kill "$spinner_pid" 2>/dev/null || true
+    wait "$spinner_pid" 2>/dev/null || true
+    spinner_pid=''
+  fi
+}
+
+on_exit() {
+  local status=$?
+  stop_spinner
+  if (( status != 0 )); then
+    if $live; then printf '\r\033[K' >&2; fi
+    printf '\n  %s! Setup stopped%s  %s (exit %s)\n' "$amber" "$reset" "$title" "$status" >&2
+  fi
+}
+trap on_exit EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+step() {
+  finish
+  stage_warnings=$warnings
+  title=$1
+  units=${2:-1}
+  completed=0
+  stage=$((stage + 1))
+  printf '\n  %s%02d/%02d%s  %s\n' "$accent" "$stage" "$stages" "$reset" "$title"
+}
+
+bar() {
+  $live || return 0
+  local width=20 label=$1 color=${2:-$green} filled space
+  if (( ${COLUMNS:-80} < 60 )); then width=10; fi
+  space=$(( ${COLUMNS:-80} - width - 14 ))
+  if (( space < 1 )); then return 0; fi
+  filled=$((completed * width / units))
+  local solid='━━━━━━━━━━━━━━━━━━━━' track='────────────────────' remaining marker
+  remaining=${track:filled:width-filled}
+  # A moving dot indicates activity without advancing the completed count.
+  if [[ -n ${3:-} ]] && (( filled < width )); then
+    marker=$(( $3 % (width - filled) ))
+    remaining="${remaining:0:marker}${color}●${reset}${remaining:marker+1}"
+  fi
+  printf '\r\033[K      %s%s%s%s %2d/%-2d %s%s%s' "$color" "${solid:0:filled}" "$reset" "$remaining" "$completed" "$units" "$color" "${label:0:space}" "$reset"
+}
+
+advance() {
+  completed=$((completed + 1))
+  bar "$1"
+}
+
+finish() {
+  if ! $live || (( stage == 0 )); then return 0; fi
+  local color=$green label='✓ Done'
+  if (( warnings > stage_warnings )); then
+    color=$amber
+    label='! Check above'
+  fi
+  completed=$units
+  bar "$label" "$color"
+  printf '\n'
+}
+
+warn() {
+  warnings=$((warnings + 1))
+  if $live; then printf '\r\033[K' >&2; fi
+  printf '    %s!%s %s\n' "$amber" "$reset" "$*" >&2
+}
+ok() {
+  if $live; then printf '\r\033[K'; fi
+  printf '    %s✓%s %s\n' "$green" "$reset" "$*"
+}
+
+# Animate only silent commands. Keep interactive prompts in the foreground.
+quiet_task() {
+  local label=$1 status=0 frame tick=0
+  shift
+  if $live; then
+    (
+      while :; do
+        for frame in '⠋' '⠙' '⠹' '⠸' '⠼' '⠴' '⠦' '⠧' '⠇' '⠏'; do
+          bar "$frame $label" "$green" "$tick"
+          tick=$((tick + 1))
+          sleep 0.12
+        done
+      done
+    ) &
+    spinner_pid=$!
+  fi
+  "$@" >/dev/null 2>&1 || status=$?
+  stop_spinner
+  if $live; then printf '\r\033[K'; fi
+  return "$status"
+}
 
 is_wsl=false
 if [ -n "${WSL_DISTRO_NAME:-}" ] && command -v cmd.exe >/dev/null 2>&1; then is_wsl=true; fi
 
 # ---------------------------------------------------------------- plugins
 if ! $skip_plugins; then
-  step "Claude Code plugins"
+  step "Claude Code marketplace"
   if ! command -v claude >/dev/null 2>&1; then
     warn "claude is not on PATH. Install Claude Code first, then re-run this script."
     exit 1
   fi
-  if $use_local; then
-    # Adding it again under the same name also switches a marketplace that came from GitHub.
-    claude plugin marketplace add "$REPO_DIR"
-    ok "plugins now come from $REPO_DIR (to go back: claude plugin marketplace add $GITHUB_REPO --sparse .claude-plugin plugins)"
-  elif claude plugin marketplace list 2>/dev/null | grep -q "$MARKETPLACE"; then
-    if claude plugin marketplace update "$MARKETPLACE" >/dev/null 2>&1; then
-      ok "marketplace $MARKETPLACE already added (refreshed)"
-    else
-      warn "could not refresh marketplace $MARKETPLACE, so the plugins may stay on an old version; run: claude plugin marketplace update $MARKETPLACE"
-    fi
-  elif claude plugin marketplace add "$GITHUB_REPO" --sparse .claude-plugin plugins; then
-    ok "added marketplace from github.com/$GITHUB_REPO"
-  else
-    warn "could not add from GitHub, using this folder instead (updates won't arrive automatically)"
-    claude plugin marketplace add "$REPO_DIR"
-    ok "added marketplace from $REPO_DIR"
-  fi
-  for p in engineering-mentor ccode-hud; do
+  source_mode=auto
+  if $use_local; then source_mode=local; fi
+  python3 -I "$REPO_DIR/extras/marketplace.py" "$source_mode"
+  ok "registered $MARKETPLACE"
+  for p in engineering-mentor letscode-cli-hud; do
+    step "Claude plugin · $p" 2
     claude plugin install "$p@$MARKETPLACE" && ok "installed $p" || warn "could not install $p (already installed?)"
     # An installed plugin keeps its version until it is updated, and the launcher needs the matching one.
-    claude plugin update "$p@$MARKETPLACE" >/dev/null 2>&1 || warn "could not update $p; run: claude plugin update $p@$MARKETPLACE"
+    advance "Checking version"
+    quiet_task "Checking for updates" claude plugin update "$p@$MARKETPLACE" || warn "could not update $p; run: claude plugin update $p@$MARKETPLACE"
   done
+  python3 -I "$REPO_DIR/extras/marketplace.py" retire || warn "Check for duplicate LetsCode plugins in /plugin."
 fi
 
 # ---------------------------------------------------------------- coding skills
 # Review, debugging, testing, security and more, from their own projects, so they stay up to date there.
 if ! $skip_plugins && ! $skip_skills; then
-  step "Coding skills"
-  claude plugin marketplace add addyosmani/agent-skills >/dev/null 2>&1 || true
   for p in agent-skills@addy-agent-skills superpowers@anthropic-plugin-directory; do
-    if claude plugin install "$p" >/dev/null 2>&1; then
+    if [[ $p == agent-skills@* ]]; then
+      step "Coding skills · ${p%@*}" 2
+      quiet_task "Connecting marketplace" claude plugin marketplace add addyosmani/agent-skills || true
+      advance "Marketplace checked"
+    else
+      step "Coding skills · ${p%@*}"
+    fi
+    if quiet_task "Installing ${p%@*}" claude plugin install "$p"; then
       ok "installed ${p%@*}"
     else
       warn "could not install ${p%@*}; try later: claude plugin install $p"
@@ -83,22 +192,22 @@ if ! $skip_plugins && ! $skip_skills; then
   done
 fi
 
-$skip_plugins && warn "plugins skipped: the model list needs the ccode-hud plugin 0.5.0 or later"
+$skip_plugins && printf '    Plugins skipped. The Claude model list needs letscode-cli-hud 0.5.0 or later.\n'
 
 # ---------------------------------------------------------------- mentor read permission
 # The mentor skill loads its reference files from the plugin folder, which is outside your project, so Claude
 # would ask (or, headless, refuse) every time. This adds one read-only rule for that folder to settings.json.
 if ! $skip_plugins; then
   step "engineering-mentor read permission"
-  python3 - <<'PY' && ok "settings.json allows reading the mentor skill's files (backup: settings.json.bak-ccode)" || warn "could not update ~/.claude/settings.json; add the rule from docs/mentor.md by hand"
+  python3 - <<'PY' && ok "settings.json allows reading the mentor skill's files (backup: settings.json.bak-letscode-cli)" || warn "could not update ~/.claude/settings.json; add the rule from docs/mentor.md by hand"
 import json, os, shutil
 path = os.path.expanduser("~/.claude/settings.json")
-rule = "Read(~/.claude/plugins/cache/ccode-setup/engineering-mentor/**)"
+rule = "Read(~/.claude/plugins/cache/letscode-cli/engineering-mentor/**)"
 settings = json.load(open(path)) if os.path.exists(path) else {}
 allow = settings.setdefault("permissions", {}).setdefault("allow", [])
 if rule not in allow:
     if os.path.exists(path):
-        shutil.copy(path, path + ".bak-ccode")
+        shutil.copy(path, path + ".bak-letscode-cli")
     allow.append(rule)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + ".tmp"
@@ -109,25 +218,29 @@ PY
 fi
 
 # ---------------------------------------------------------------- launcher
-step "letscode launcher"
+commands=(letscode letscode-hud letscode-cli letscode-cli-boot letscode-cli-models)
+modules=(codex_relay.py codex_router.py team.py board.py terminal_view.py)
+step "letscode launcher" "$(( ${#commands[@]} + ${#modules[@]} + 1 ))"
 lib="$HOME/.local/share/letscode"
 mkdir -p "$HOME/.local/bin" "$lib"
-for f in letscode letscode-hud ccode ccode-boot ccode-models; do
+for f in "${commands[@]}"; do
   install -m 755 "$REPO_DIR/extras/$f" "$lib/$f"
+  advance "$f"
 done
-for f in codex_relay.py codex_router.py team.py board.py terminal_view.py; do
+for f in "${modules[@]}"; do
   install -m 644 "$REPO_DIR/extras/$f" "$lib/$f"
+  advance "$f"
 done
 # letscode is the only command. Its parts stay in $lib, out of PATH; earlier versions put them in ~/.local/bin.
-for old in ccode ccode-boot ccode-models letscode-hud; do
+for old in letscode-cli letscode-cli-boot letscode-cli-models letscode-hud; do
   file="$HOME/.local/bin/$old"
-  if [ -f "$file" ] && grep -qE 'CCODE_|ccode-hud|ccode-boot|letscode' "$file"; then
+  if [ -f "$file" ] && grep -qE 'LETSCODE_CLI_|letscode-cli-hud|letscode-cli-boot|letscode pane' "$file"; then
     rm -f "$file"
     ok "removed the old command $old"
   fi
 done
 target="$HOME/.local/bin/letscode"
-if [ -f "$target" ] && [ ! -L "$target" ] && ! grep -q 'ccode-boot' "$target"; then
+if [ -f "$target" ] && [ ! -L "$target" ] && ! grep -q 'letscode-cli-boot' "$target"; then
   cp "$target" "$target.bak"
   ok "backed up your existing letscode to $target.bak"
 fi
@@ -161,75 +274,58 @@ if ! $skip_codex && ! $skip_plugins; then
 fi
 
 # ---------------------------------------------------------------- fonts
-step "FiraCode Nerd Font"
+fonts=("$REPO_DIR"/assets/fonts/*.ttf)
+font_units=${#fonts[@]}
+refresh_cache=false
+if ! $is_wsl && [[ $(uname) != Darwin ]] && command -v fc-cache >/dev/null 2>&1; then
+  refresh_cache=true
+  font_units=$((font_units + 1))
+fi
+step "FiraCode Nerd Font" "$font_units"
 if $is_wsl; then
   win_localappdata="$(cmd.exe /c 'echo %LOCALAPPDATA%' 2>/dev/null | tr -d '\r')"
   font_dir="$(wslpath "$win_localappdata")/Microsoft/Windows/Fonts"
   mkdir -p "$font_dir"
-  for ttf in "$REPO_DIR"/assets/fonts/*.ttf; do
+  for ttf in "${fonts[@]}"; do
     file="$(basename "$ttf")"
     style="${file#FiraCodeNerdFont-}"; style="${style%.ttf}"
     cmp -s "$ttf" "$font_dir/$file" || cp "$ttf" "$font_dir/$file"  # in-use fonts are locked; skip identical ones
     reg.exe add 'HKCU\Software\Microsoft\Windows NT\CurrentVersion\Fonts' \
       /v "FiraCode Nerd Font $style (TrueType)" /t REG_SZ \
       /d "$win_localappdata\\Microsoft\\Windows\\Fonts\\$file" /f >/dev/null
+    advance "$style"
   done
   ok "installed for your Windows user (no admin needed)"
-elif [ "$(uname)" = "Darwin" ]; then
-  cp "$REPO_DIR"/assets/fonts/*.ttf "$HOME/Library/Fonts/"
-  ok "installed to ~/Library/Fonts"
 else
-  mkdir -p "$HOME/.local/share/fonts"
-  cp "$REPO_DIR"/assets/fonts/*.ttf "$HOME/.local/share/fonts/"
-  command -v fc-cache >/dev/null 2>&1 && fc-cache -f >/dev/null
-  ok "installed to ~/.local/share/fonts"
+  font_dir="$HOME/.local/share/fonts"
+  if [[ $(uname) == Darwin ]]; then font_dir="$HOME/Library/Fonts"; fi
+  mkdir -p "$font_dir"
+  for ttf in "${fonts[@]}"; do
+    cp "$ttf" "$font_dir/"
+    advance "${ttf##*/}"
+  done
+  if $refresh_cache; then
+    quiet_task "Refreshing font cache" fc-cache -f || warn "Could not refresh fonts. Run fc-cache -f to retry."
+  fi
+  ok "installed to $font_dir"
 fi
 
 # ---------------------------------------------------------------- Windows Terminal profile
 if $is_wsl; then
-  step "Windows Terminal profile \"$PROFILE_NAME\""
-  # The distro's own WSL profile gets the same font and background, so every pane looks alike.
-  # Its GUID is read from Windows Terminal's settings.json (stable or preview).
-  distro_guid=""
-  for wt_settings in "$(wslpath "$win_localappdata")"/Packages/Microsoft.WindowsTerminal*/LocalState/settings.json; do
-    [ -f "$wt_settings" ] || continue
-    distro_guid="$(python3 -I - "$wt_settings" "$WSL_DISTRO_NAME" <<'PY'
-import re, sys
-text = open(sys.argv[1], encoding="utf-8-sig").read()
-for block in re.findall(r'\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}', text):
-    if re.search(r'"name"\s*:\s*"%s"' % re.escape(sys.argv[2]), block) and '"Windows.Terminal.Wsl"' in block:
-        m = re.search(r'"guid"\s*:\s*"(\{[0-9a-fA-F-]+\})"', block)
-        if m:
-            print(m.group(1))
-            break
-PY
-)" || distro_guid=""
-    [ -n "$distro_guid" ] && break
-  done
+  step "Windows Terminal profiles" 3
+  # Share one appearance across LetsCode panes without overriding the regular WSL profile.
   appearance='      "font": { "face": "FiraCode Nerd Font" },
-      "background": "#000000",
-      "foreground": "#FFFFFF",
+      "colorScheme": "LetsCode Charcoal",
       "backgroundImageOpacity": 0,
       "opacity": 100,
       "useAcrylic": false'
-  distro_update=""
-  if [ -n "$distro_guid" ]; then
-    distro_update="$(cat <<EOF
-    {
-      "updates": "$distro_guid",
-$appearance
-    },
-EOF
-)"
-  fi
-
   codex_profile=""
   if ! $skip_codex; then
     codex_profile="$(cat <<EOF
 ,
     {
       "name": "$CODEX_PROFILE_NAME",
-      "commandline": "wsl.exe -d $WSL_DISTRO_NAME --cd ~ -- bash -lic \"CCODE_WT_PROFILE=1 ~/.local/bin/letscode codex; exec bash\"",
+      "commandline": "wsl.exe -d $WSL_DISTRO_NAME --cd ~ -- bash -lic \"LETSCODE_CLI_WT_PROFILE=1 ~/.local/bin/letscode codex; exec bash\"",
       "icon": "⚡",
 $appearance
     },
@@ -243,15 +339,32 @@ EOF
   fi
 
   # A fragment adds the profiles without touching the user's settings.json.
-  frag_dir="$(wslpath "$win_localappdata")/Microsoft/Windows Terminal/Fragments/ccode"
+  frag_dir="$(wslpath "$win_localappdata")/Microsoft/Windows Terminal/Fragments/letscode-cli"
   mkdir -p "$frag_dir"
-  cat > "$frag_dir/ccode.json" <<EOF
+  advance "Profile folder ready"
+  cat > "$frag_dir/letscode-cli.json" <<EOF
 {
+  "schemes": [
+    {
+      "name": "LetsCode Charcoal",
+      "background": "#181818",
+      "foreground": "#C6D9F1",
+      "cursorColor": "#72F2C2",
+      "selectionBackground": "#374E68",
+      "black": "#181818",   "brightBlack": "#939FB1",
+      "red": "#FF818D",     "brightRed": "#FFA2AA",
+      "green": "#63DE95",   "brightGreen": "#80F5A6",
+      "yellow": "#F6C76B",  "brightYellow": "#FFE296",
+      "blue": "#79B8FF",    "brightBlue": "#A1CFFF",
+      "purple": "#BC9AFF",  "brightPurple": "#DBB8FF",
+      "cyan": "#59DAD9",    "brightCyan": "#89F5EB",
+      "white": "#C6D9F1",   "brightWhite": "#E7F1FF"
+    }
+  ],
   "profiles": [
-$distro_update
     {
       "name": "$PROFILE_NAME",
-      "commandline": "wsl.exe -d $WSL_DISTRO_NAME --cd ~ -- bash -lic \"CCODE_WT_PROFILE=1 ~/.local/bin/letscode claude; exec bash\"",
+      "commandline": "wsl.exe -d $WSL_DISTRO_NAME --cd ~ -- bash -lic \"LETSCODE_CLI_WT_PROFILE=1 ~/.local/bin/letscode claude; exec bash\"",
       "icon": "🤖",
 $appearance
     },
@@ -265,19 +378,29 @@ $appearance
   ]
 }
 EOF
+  advance "Applied charcoal theme"
+  # Retire an earlier fragment only when it owns our sidebar and launches our command.
+  for previous in "$frag_dir"/../*/*.json; do
+    [[ -f "$previous" && ! "$previous" -ef "$frag_dir/letscode-cli.json" ]] || continue
+    if grep -Fq '{6f0a2c1e-7d43-4b58-9a86-2f1c5e0b7a94}' "$previous" &&
+       grep -Fq '~/.local/bin/letscode claude' "$previous"; then
+      mv -n "$previous" "$previous.bak"
+    fi
+  done
   ok "added profile (restart Windows Terminal to see it)"
   if [ -n "$codex_profile" ]; then ok "added the \"$CODEX_PROFILE_NAME\" profile (runs letscode codex)"; fi
-  if [ -n "$distro_guid" ]; then
-    ok "\"$WSL_DISTRO_NAME\" profile also gets FiraCode and the background"
-  else
-    warn "Could not find the \"$WSL_DISTRO_NAME\" profile; only the \"$PROFILE_NAME\" profile has the font and background."
-  fi
 else
   step "Terminal background"
-  warn "Set your terminal to FiraCode Nerd Font with white (#FFFFFF) text on black (#000000)."
+  printf '    %s\n' "Set your terminal to FiraCode Nerd Font with pale blue (#C6D9F1) text on dark charcoal (#181818)."
 fi
 
-step "Done"
+finish
+elapsed=$((SECONDS - started))
+if (( warnings )); then
+  printf '\n  %s! Setup finished with %d warning(s)%s  ·  %ds\n' "$amber" "$warnings" "$reset" "$elapsed"
+else
+  printf '\n  %s✓ LetsCode ready%s  ·  %d steps in %ds\n' "$green" "$reset" "$stage" "$elapsed"
+fi
 echo "    Restart your terminal, then run:  letscode claude"
 echo "    Close Claude windows that are already open; they keep the old plugin until then."
 if ! $skip_codex; then

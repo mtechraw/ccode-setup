@@ -31,11 +31,12 @@ RUN_ID = r"letscode-cli-[0-9]+-[0-9]+"
 
 class Launcher(unittest.TestCase):
     def setUp(self):
-        self.dir = tempfile.mkdtemp(prefix="letscode-cli-test-")
+        self.dir = os.path.realpath(tempfile.mkdtemp(prefix="letscode-cli-test-"))
         self.addCleanup(shutil.rmtree, self.dir)
         self.bin = os.path.join(self.dir, "bin")
         os.mkdir(self.bin)
         shutil.copy(os.path.join(EXTRAS, "letscode-cli"), self.bin)
+        shutil.copy(os.path.join(EXTRAS, "macos-panes.sh"), self.bin)
         for name in ("claude", "cmd.exe", "letscode-cli-boot", "letscode-cli-models"):
             path = os.path.join(self.bin, name)
             with open(path, "w") as f:
@@ -64,7 +65,10 @@ class Launcher(unittest.TestCase):
             while time.time() < end:
                 if select.select([master], [], [], 0.02)[0]:
                     try:
-                        data += os.read(master, 65536)
+                        chunk = os.read(master, 65536)
+                        if not chunk:  # macOS returns EOF when the last slave closes.
+                            break
+                        data += chunk
                     except OSError:
                         break
                 elif process.poll() is not None:
@@ -185,7 +189,7 @@ class Launcher(unittest.TestCase):
     def test_runs_here_when_no_window_is_possible(self):
         self.assert_in_this_tab(self.run_letscode_cli("hello", LETSCODE_CLI_NO_PANES="1"))
         self.assert_in_this_tab(self.run_letscode_cli("hello", SSH_CONNECTION="1"), "without side panes")
-        self.assert_in_this_tab(self.run_letscode_cli("hello", wsl=False), "without side panes")
+        self.assert_in_this_tab(self.run_letscode_cli("hello", wsl=False, OSTYPE="linux-gnu"), "without side panes")
         self.assert_in_this_tab(self.run_letscode_cli("hello", FAIL_cmd_exe="1"), "without side panes")
         self.assert_in_this_tab(self.run_letscode_cli("hello", drop=["cmd.exe"]), "without side panes")
 

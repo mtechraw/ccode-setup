@@ -182,12 +182,18 @@ class Team(unittest.TestCase):
                         self.assertIn(target, out)
                     os.write(master, b"q")
                     if not first:
+                        # Drain the final redraw so curses can finish on a small macOS PTY.
+                        end = time.monotonic() + 3
+                        while proc.poll() is None and time.monotonic() < end:
+                            if select.select([master], [], [], 0.1)[0]:
+                                os.read(master, 65536)
                         self.assertEqual(proc.wait(3), 0)
                 finally:
-                    proc.terminate()
-                    proc.wait(3)
                     os.close(master)
                     os.close(slave)
+                    if proc.poll() is None:
+                        proc.kill()
+                    proc.wait(3)
 
 
 if __name__ == "__main__":

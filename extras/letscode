@@ -20,7 +20,8 @@ EOF
 # Restore the calling shell's directory and arguments inside the themed window.
 if [[ ${1:-} == --letscode-cli-window && ${2:-} =~ ^letscode-cli-[0-9]+-[0-9]+$ && $# == 3 ]]; then
   window=$2
-  mapfile -d '' -t launch < <(printf '%s' "$3" | base64 --decode)
+  launch=()
+  while IFS= read -r -d '' item; do launch+=("$item"); done < <(printf '%s' "$3" | base64 --decode)
   cd -- "${launch[0]}" || exit 1
   if [[ -n ${launch[1]} ]]; then export LETSCODE_CLI_NO_BOOT=${launch[1]}; fi
   if [[ ${launch[2]:-} == router-off || ${launch[2]:-} == router-on ]]; then
@@ -56,7 +57,11 @@ esac
 sidebar_args=()
 hud="$bin_dir/letscode-hud"
 windows_terminal() { (cd /mnt/c 2>/dev/null || cd /; cmd.exe /d /c wt.exe "$@"); }
-if [[ ${LETSCODE_CLI_NO_PANES:-0} != 1 && -n ${WSL_DISTRO_NAME:-} && -z ${SSH_CONNECTION:-} ]] && command -v cmd.exe >/dev/null; then
+if [[ $OSTYPE == darwin* && -z ${WSL_DISTRO_NAME:-} ]]; then
+  if [[ -r $bin_dir/macos-panes.sh ]]; then
+    source "$bin_dir/macos-panes.sh" && macos_panes codex "$@"
+  fi
+elif [[ ${LETSCODE_CLI_NO_PANES:-0} != 1 && -n ${WSL_DISTRO_NAME:-} && -z ${SSH_CONNECTION:-} ]] && command -v cmd.exe >/dev/null; then
   user=$(id -un)
   if [[ $bin_dir =~ ^/[a-zA-Z0-9_./\ -]+$ && $user =~ ^[a-zA-Z0-9_.-]+$ && $WSL_DISTRO_NAME =~ ^[a-zA-Z0-9_.\ -]+$ ]]; then
     in_wsl=(wsl.exe -d "$WSL_DISTRO_NAME" -u "$user" --exec)

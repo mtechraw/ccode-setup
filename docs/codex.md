@@ -1,6 +1,6 @@
 # Codex (`letscode codex`)
 
-`install.sh` also sets up the [Codex CLI](https://github.com/openai/codex). `--skip-codex` leaves out the mentor and the Terminal profile for Codex.
+`install.sh` installs the [Codex CLI](https://developers.openai.com/codex/cli/) if missing. `--skip-codex` skips the client, its mentor integration and its Terminal profile.
 
 ## The command
 
@@ -32,7 +32,9 @@ Ask Codex to use `quick`, `explorer` or `sweep` for lookups and searches, `resea
 
 On WSL, Windows Terminal opens the chat on the left and a shell above the model dashboard on the right. The shell starts in the chat's working directory. Set `LETSCODE_CLI_NO_HUD=1` in your WSL profile to hide the dashboard, or run `LETSCODE_CLI_NO_PANES=1 letscode codex` to keep the chat in your current terminal.
 
-On Linux and macOS, run `letscode codex models` in another terminal. If several sessions are open, use `letscode codex models PID` with a listed process ID. Press **1–6** for Models, Overview, Metrics, Files, Commands and History. Use the arrow keys or Page Up/Down to scroll and **q** to close the dashboard.
+On macOS, `letscode codex` opens the same layout in the current terminal with tmux. Click the dashboard to focus it. The same pane switches apply. SSH, existing tmux sessions and `LETSCODE_CLI_NO_PANES=1` keep your current layout. Disabling routing also skips the macOS dashboard.
+
+On Linux or when using a single pane, run `letscode codex models` in another terminal. If several sessions are open, use `letscode codex models PID` with a listed process ID. Press **1–6** for Models, Overview, Metrics, Files, Commands and History. Use the arrow keys or Page Up/Down to scroll and **q** to close the dashboard.
 
 Press **a** to open the [task board](../README.md#task-board-and-worktrees). Codex reports helper roles in place of private task descriptions. Run `letscode team open NAME codex` to start Codex in a named task’s worktree. The board reads live context size and usage windows from the relay when available, with session logs as a fallback. Only the session-wide helper limit applies in Codex.
 

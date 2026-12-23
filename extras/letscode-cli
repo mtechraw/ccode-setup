@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # What `letscode claude` runs. Starts Claude Code as a workspace: the chat on the left, a terminal and the list of working models on the right.
-# On Windows Terminal this opens a new maximized window. Elsewhere, or with LETSCODE_CLI_NO_PANES=1, it runs in this tab.
+# Windows Terminal opens a new window. On macOS, tmux splits the current terminal.
 # The letscode-cli-hud plugin (model choice, helpers, /hud) is on only when LETSCODE_CLI_HUD=1, so plain `claude` stays as usual.
 # Arguments are passed on to claude. Skip the boot screen with any key or LETSCODE_CLI_NO_BOOT=1.
 self="$(realpath "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")" # older macOS has no realpath
@@ -10,8 +10,8 @@ run_id_format='^letscode-cli-[0-9]+-[0-9]+$'
 # ---- second starts, inside the panes that this script opened
 
 if [[ ${1:-} == --letscode-cli-terminal && $# == 2 ]]; then
-  mapfile -d '' -t launch < <(printf '%s' "$2" | base64 --decode)
-  cd -- "${launch[0]}" || cd
+  IFS= read -r -d '' folder < <(printf '%s' "$2" | base64 --decode)
+  cd -- "$folder" || cd
   exec "${SHELL:-/bin/bash}" -l
 fi
 
@@ -20,7 +20,8 @@ if [[ ${1:-} == --letscode-cli-window && ${2:-} =~ $run_id_format && $# == 3 ]];
   run_id=$2
   window=$2
   # Folder, LETSCODE_CLI_NO_BOOT, then the arguments, each ended by a NUL.
-  mapfile -d '' -t launch < <(printf '%s' "$3" | base64 --decode)
+  launch=()
+  while IFS= read -r -d '' item; do launch+=("$item"); done < <(printf '%s' "$3" | base64 --decode)
   cd -- "${launch[0]}" || exit 1
   if [[ -n ${launch[1]} ]]; then export LETSCODE_CLI_NO_BOOT=${launch[1]}; fi
   set -- "${launch[@]:2}"
@@ -60,7 +61,7 @@ done
 # Windows Terminal owns the panes. Everything that goes through cmd.exe is a plain name, a number or base64.
 user=$(id -un)
 can_open=false
-if [[ ${LETSCODE_CLI_NO_PANES:-0} != 1 ]]; then
+if [[ ${LETSCODE_CLI_NO_PANES:-0} != 1 && ( $OSTYPE != darwin* || -n ${WSL_DISTRO_NAME:-} ) ]]; then
   if [[ -n ${WSL_DISTRO_NAME:-} && -z ${SSH_CONNECTION:-} && -x $bin_dir/letscode-cli-models ]] && command -v cmd.exe >/dev/null &&
     [[ $bin_dir =~ ^/[a-zA-Z0-9_./-]+$ && $user =~ ^[a-zA-Z0-9_.-]+$ && $WSL_DISTRO_NAME =~ ^[a-zA-Z0-9_.-]+$ ]]; then
     can_open=true
@@ -91,6 +92,9 @@ elif $can_open; then
     echo "letscode: could not split the window, so this runs without side panes." >&2
     run_id=
   fi
+elif [[ $OSTYPE == darwin* && -z ${WSL_DISTRO_NAME:-} ]]; then
+  run_id=
+  source "$bin_dir/macos-panes.sh" && macos_panes claude "$@"
 else
   run_id=
 fi

@@ -35,6 +35,10 @@ class Install(unittest.TestCase):
         """Answers with the calls to claude and the installer's output."""
         with tempfile.TemporaryDirectory() as home:
             os.mkdir(os.path.join(home, "bin"))
+            for name in ("tmux", "brew", "curl"):
+                guard = Path(home, "bin", name)
+                guard.write_text("#!/bin/sh\nexit 99\n")
+                guard.chmod(0o700)
             path = os.path.join(home, "bin", "claude")
             with open(path, "w") as f:
                 f.write(STAND_IN)
@@ -98,6 +102,37 @@ class Install(unittest.TestCase):
 
     def test_skip_plugins_installs_none(self):
         self.assertEqual(self.install("--skip-plugins")[0], [])
+
+    def test_fresh_install_fetches_missing_clients_once_before_plugins(self):
+        with tempfile.TemporaryDirectory() as home:
+            tools = Path(home, "bin")
+            tools.mkdir()
+            (tools / "client").write_text(STAND_IN)
+            (tools / "client").chmod(0o700)
+            curl = tools / "curl"
+            curl.write_text("""#!/bin/sh
+case "$*" in
+  *https://claude.ai/install.sh) name=claude ;;
+  *https://chatgpt.com/codex/install.sh) name=codex ;;
+  *) exit 99 ;;
+esac
+echo "download $name" >> "$HOME/calls"
+echo 'mkdir -p "$HOME/.local/bin"'
+echo 'cp "$HOME/bin/client" "$HOME/.local/bin/'"$name"'"'
+""")
+            curl.chmod(0o700)
+            for name in ("brew", "tmux"):
+                (tools / name).symlink_to(curl)
+            env = {"HOME": home, "PATH": f"{tools}:/usr/bin:/bin", "FAIL_ON": ""}
+            for _ in range(2):
+                result = subprocess.run(["bash", os.path.join(REPO, "install.sh"), "--skip-skills"],
+                                        env=env, capture_output=True, text=True, timeout=60)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            calls = Path(home, "calls").read_text().splitlines()
+            self.assertEqual([c for c in calls if c.startswith("download ")],
+                             ["download claude", "download codex"])
+            self.assertLess(calls.index("download codex"), calls.index("plugin marketplace list --json"))
+            self.assertTrue(Path(home, ".local/share/letscode/macos-panes.sh").exists())
 
     def test_a_missing_skill_pack_does_not_stop_the_install(self):
         calls, out = self.install(fail_on="agent-skills")

@@ -16,9 +16,9 @@ EXTRAS = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 
 class Letscode(unittest.TestCase):
     def setUp(self):
-        self.dir = tempfile.mkdtemp(prefix="letscode-test-")
+        self.dir = os.path.realpath(tempfile.mkdtemp(prefix="letscode-test-"))
         self.addCleanup(shutil.rmtree, self.dir)
-        for name in ("letscode", "letscode-cli", "letscode-cli-boot", "letscode-cli-models"):
+        for name in ("letscode", "letscode-cli", "letscode-cli-boot", "letscode-cli-models", "macos-panes.sh"):
             shutil.copy(os.path.join(EXTRAS, name), self.dir)
         for name in ("claude", "codex"):
             path = os.path.join(self.dir, name)
@@ -56,6 +56,35 @@ class Letscode(unittest.TestCase):
     def test_codex_opens_codex(self):
         self.assertEqual(self.run_it("codex"), "codex hud= []")
         self.assertEqual(self.run_it("codex", "resume", "--last"), "codex hud= [resume] [--last]")
+
+    def test_macos_splits_interactive_sessions_only(self):
+        tmux = os.path.join(self.dir, "tmux")
+        with open(tmux, "w") as f:
+            f.write("""#!/bin/bash
+echo "$*" >> "$HOME/panes"
+case "$1" in
+  -L) shift 9; export TMUX=private; exec "$@" ;;
+  split-window) echo %1 ;;
+esac
+""")
+        os.chmod(tmux, 0o700)
+        shutil.copy(os.path.join(EXTRAS, "letscode-hud"), self.dir)
+        log = os.path.join(self.dir, "panes")
+        for client, hud in (("codex", "letscode-hud"), ("claude", "letscode-cli-models")):
+            with self.subTest(client=client):
+                result = self.run_it(client, "--resume", "a; b", "", ";", "$(pwd)",
+                                     OSTYPE="darwin", LETSCODE_CLI_NO_PANES="0")
+                self.assertIn("[--resume] [a; b] [] [;] [$(pwd)]", result)
+                with open(log) as f:
+                    calls = f.read()
+                self.assertEqual(calls.count("split-window"), 2)
+                self.assertIn("split-window -vd -t %1", calls)
+                self.assertIn(hud, calls)
+                os.unlink(log)
+                self.run_it(client, OSTYPE="darwin", LETSCODE_CLI_NO_PANES="0", TMUX="existing")
+                self.run_it(client, OSTYPE="darwin", LETSCODE_CLI_NO_PANES="0", SSH_CONNECTION="remote")
+                self.run_it(client, OSTYPE="darwin")
+                self.assertFalse(os.path.exists(log))
 
     def test_anything_else_opens_nothing_and_shows_the_two_commands(self):
         for args, code in (([], 2), (["resume", "--last"], 2), (["fix the claude login"], 2), (["models"], 2), (["--model", "custom"], 2), (["--help"], 0)):

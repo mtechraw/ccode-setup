@@ -1,10 +1,12 @@
 """Exercise the shared intro through both launchers without starting a real chat."""
 import base64
+import fcntl
 import os
 from pathlib import Path
 import pty
 import runpy
 import select
+import struct
 import subprocess
 import tempfile
 import termios
@@ -35,6 +37,7 @@ class Boot(unittest.TestCase):
             env = dict(PATH=f"{folder}:/usr/bin:/bin", TERM="xterm", HOME=folder,
                        LETSCODE_CLI_NO_PANES="1", LETSCODE_NO_ROUTER="1", LANG="en_US.UTF-8")
             master, slave = pty.openpty()
+            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
             self.addCleanup(os.close, master)
             self.addCleanup(os.close, slave)
             saved = termios.tcgetattr(slave)
@@ -51,7 +54,12 @@ class Boot(unittest.TestCase):
                     elif child.poll() is not None:
                         break
                 self.assertEqual(child.wait(timeout=1), 0, data)
-            self.assertEqual(termios.tcgetattr(slave), saved)
+            restored = termios.tcgetattr(slave)
+            # BSD sets PENDIN when restoring canonical input until the next read.
+            if hasattr(termios, "PENDIN"):
+                restored[3] &= ~termios.PENDIN
+                saved[3] &= ~termios.PENDIN
+            self.assertEqual(restored, saved)
             return data
 
     def test_launchers(self):

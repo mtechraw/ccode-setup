@@ -5,8 +5,8 @@
 # Safe to re-run. Usage: ./install.sh [--local] [--skip-skills] [--skip-plugins] [--skip-codex]
 #   --local         use this folder as the plugin marketplace instead of github.com/mtechraw/letscode-cli, also if that is already added
 #   --skip-skills   don't add the coding skill packs (agent-skills, superpowers)
-#   --skip-plugins  only install the letscode command, font and terminal profiles
-#   --skip-codex    leave Codex alone (no Codex mentor or Terminal profile)
+#   --skip-plugins  skip Claude Code, plugins and mentor integration
+#   --skip-codex    skip Codex CLI, its mentor and Terminal profile
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -41,7 +41,7 @@ if $live && [[ -z ${NO_COLOR:-} ]]; then
 fi
 
 stage=0
-stages=3  # launcher, fonts, terminal
+stages=4  # dependencies, launcher, fonts, terminal
 if ! $skip_plugins; then
   stages=$((stages + 4))  # marketplace, two plugins, read permission
   if ! $skip_skills; then stages=$((stages + 2)); fi
@@ -152,13 +152,22 @@ quiet_task() {
 is_wsl=false
 if [ -n "${WSL_DISTRO_NAME:-}" ] && command -v cmd.exe >/dev/null 2>&1; then is_wsl=true; fi
 
+# ---------------------------------------------------------------- prerequisites
+step "System tools and command-line clients"
+source "$REPO_DIR/extras/install-deps.sh"
+original_path=$PATH
+export PATH="$PATH:$HOME/.local/bin"
+system_tools
+if ! $skip_plugins; then
+  install_client claude bash https://claude.ai/install.sh
+fi
+if ! $skip_codex; then
+  install_client codex sh https://chatgpt.com/codex/install.sh
+fi
+
 # ---------------------------------------------------------------- plugins
 if ! $skip_plugins; then
   step "Claude Code marketplace"
-  if ! command -v claude >/dev/null 2>&1; then
-    warn "claude is not on PATH. Install Claude Code first, then re-run this script."
-    exit 1
-  fi
   source_mode=auto
   if $use_local; then source_mode=local; fi
   python3 -I "$REPO_DIR/extras/marketplace.py" "$source_mode"
@@ -219,7 +228,7 @@ fi
 
 # ---------------------------------------------------------------- launcher
 commands=(letscode letscode-hud letscode-cli letscode-cli-boot letscode-cli-models)
-modules=(codex_relay.py codex_router.py team.py board.py terminal_view.py)
+modules=(codex_relay.py codex_router.py team.py board.py terminal_view.py macos-panes.sh)
 step "letscode launcher" "$(( ${#commands[@]} + ${#modules[@]} + 1 ))"
 lib="$HOME/.local/share/letscode"
 mkdir -p "$HOME/.local/bin" "$lib"
@@ -247,13 +256,9 @@ fi
 rm -f "$target"
 ln -s "$lib/letscode" "$target"
 ok "installed $target"
-if ! $skip_codex && ! command -v codex >/dev/null 2>&1; then
-  warn "codex is not on PATH yet; letscode codex needs the Codex CLI"
-fi
-
-case ":$PATH:" in
+case ":$original_path:" in
   *":$HOME/.local/bin:"*) ;;
-  *) warn "~/.local/bin is not on PATH. Add this to ~/.bashrc: export PATH=\"\$HOME/.local/bin:\$PATH\"" ;;
+  *) warn 'Add this to your shell profile (~/.zshrc or ~/.bashrc): export PATH="$HOME/.local/bin:$PATH"' ;;
 esac
 
 # ---------------------------------------------------------------- Codex mentor
@@ -401,13 +406,15 @@ if (( warnings )); then
 else
   printf '\n  %s✓ LetsCode ready%s  ·  %d steps in %ds\n' "$green" "$reset" "$stage" "$elapsed"
 fi
-echo "    Restart your terminal, then run:  letscode claude"
-echo "    Close Claude windows that are already open; they keep the old plugin until then."
+if ! $skip_plugins; then
+  echo "    Restart your terminal, run letscode claude and sign in if prompted."
+fi
 if ! $skip_codex; then
-  echo "    For Codex run:  letscode codex"
+  echo "    For Codex run letscode codex and sign in if prompted."
   echo "    To reopen a saved conversation:  letscode codex resume --all"
   if $is_wsl; then echo "    It opens the Codex window and its project sidebar."; fi
   if $codex_mentor; then
     echo "    First time in Codex: type /hooks and trust the three engineering-mentor hooks, or the gate stays off."
   fi
 fi
+if $skip_plugins && $skip_codex; then echo "    Run letscode activity in a Git repository."; fi

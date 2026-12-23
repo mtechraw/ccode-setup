@@ -35,7 +35,7 @@ For a quick question, open a chat in your project and ask it. For a change that 
 | Ask about code or fix a small bug | `letscode claude` or `letscode codex` | Opens an interactive chat in the current folder. Edits can affect this checkout. |
 | See what changed without starting a chat | `letscode activity` | Opens a read-only Git view with local task records. It makes no model calls. |
 | Watch an existing Codex session | `letscode codex models` | Attaches to a running routed session. Press **a** for tasks, changes, helpers and usage. |
-| Inspect a Claude session | Type `/hud` in Claude | Shows metrics, touched files, commands and turn history. In the Windows model pane, **a** opens the activity view. |
+| Inspect a Claude session | Type `/hud` in Claude | Shows metrics, touched files, commands and turn history. In the model pane, **a** opens the activity view. |
 | Keep an experiment separate from current edits | [Start a named task](#run-a-task-in-isolation) | Creates a branch and another working folder at the current commit. |
 | Learn why a change works before implementation | [Use the optional mentor](#optional-mentor) | Guides you through the plan, knowledge check and implementation approval. |
 
@@ -66,24 +66,24 @@ Interactive launches show the rotating **aicode by mukesh** logo for two seconds
 | Automatic model choice, helpers and Git task board | ✅ | ✅ | ✅ |
 | Engineering mentor | ✅ | ✅ | ✅ |
 | Boot screen | ✅ | ✅ | ✅ |
-| Three-part window with the live model list | ✅ | – | – |
+| Three-part window with the live model list | ✅ | – | ✅ (tmux) |
 
-On Linux and macOS, both commands run in your current terminal. Windows without WSL is not supported.
+On macOS, both commands split the current terminal with tmux. Linux uses a single pane. Windows requires WSL.
 
 ## Install
 
 Run `./install.sh` in a terminal to see numbered steps, green progress bars and a summary with elapsed time. Each bar counts operations within that step. A spinner marks work with an unknown duration. Set `NO_COLOR=1` to disable color. Redirecting output automatically switches to plain logs.
 
-Choose the installation that fits your workflow. All paths use Git, Bash and Python 3.9 or later with the standard `curses` module. Use a UTF-8 terminal for the symbols and a 256-colour terminal for the full diff palette.
+Run `./install.sh` from a checkout or extracted source archive using Bash. Setup checks Git, Python 3.9+ with `curses`, terminal tools and download dependencies including curl. It installs missing packages through Homebrew on macOS, or apt, dnf or pacman on Linux and WSL. Package installation may prompt for administrator access. Use a UTF-8 terminal for the symbols.
 
 | Setup | Requirements | From the cloned `letscode-cli` directory |
 |---|---|---|
-| Claude and Codex | [Claude Code](https://code.claude.com/docs/en/setup) 2.1.357 or later and the [Codex CLI](https://github.com/openai/codex), each installed and signed in | `./install.sh` |
+| Claude and Codex | Accounts for [Claude Code](https://code.claude.com/docs/en/setup) and [Codex CLI](https://developers.openai.com/codex/cli/) | `./install.sh` |
 | Claude only | Claude Code with access to Haiku, Sonnet and Opus | `./install.sh --skip-codex` |
-| Codex only | Install the Codex CLI and run `codex` once to sign in | `./install.sh --skip-plugins` |
+| Codex only | Codex access | `./install.sh --skip-plugins` |
 | Local task tracking only | Git and a repository with at least one commit | `./install.sh --skip-plugins --skip-codex` |
 
-The installer does not install either AI client. The Codex-only path includes routing and helper definitions. It skips the optional mentor integration. The platform walkthroughs below show the full setup. For Codex alone, skip the Claude installation and use the Codex-only flags above.
+Setup installs missing clients using their official native installers before configuring plugins and launchers. It reuses existing clients. Sign in when you first open each one. The Codex-only path includes routing and helper definitions and skips the optional mentor integration.
 
 To try the Git view without installing anything, run `./extras/letscode activity /path/to/your/project` from this clone.
 
@@ -98,40 +98,11 @@ letscode runs inside WSL and opens its windows in Windows Terminal.
    ```
 
 2. Install [Windows Terminal](https://aka.ms/terminal) if you don't have it. Windows 11 includes it.
-3. Open your Linux distribution (for example Ubuntu) and run:
-
-   ```bash
-   sudo apt update && sudo apt install -y git curl python3
-   curl -fsSL https://claude.ai/install.sh | bash
-   ```
-
-4. Open a new Linux terminal, run `claude` once to sign in, and quit it. Then:
-
-   ```bash
-   git clone https://github.com/mtechraw/letscode-cli.git
-   cd letscode-cli
-   ./install.sh
-   ```
-
-5. Restart Windows Terminal, open your Linux distribution, and run `letscode claude`.
+3. Open your Linux distribution and follow the Linux steps below. Restart Windows Terminal after setup to load the profiles.
 
 ### Linux
 
-1. Install the tools. On Debian or Ubuntu:
-
-   ```bash
-   sudo apt update && sudo apt install -y git curl python3
-   ```
-
-   On Fedora use `sudo dnf install git curl python3`, and on Arch `sudo pacman -S git curl python`.
-
-2. Install Claude Code, then run `claude` once to sign in:
-
-   ```bash
-   curl -fsSL https://claude.ai/install.sh | bash
-   ```
-
-3. Install letscode:
+1. Extract the repository archive or clone it with Git. From the project folder run `./install.sh`. With Git, the full sequence is
 
    ```bash
    git clone https://github.com/mtechraw/letscode-cli.git
@@ -139,23 +110,11 @@ letscode runs inside WSL and opens its windows in Windows Terminal.
    ./install.sh
    ```
 
-4. Open a new terminal and run `letscode claude`.
+2. Open a new terminal and run `letscode claude` or `letscode codex`.
 
 ### macOS
 
-1. Install Apple's command line tools, which include `git` and Python 3:
-
-   ```bash
-   xcode-select --install
-   ```
-
-2. Install Claude Code, then run `claude` once to sign in:
-
-   ```bash
-   curl -fsSL https://claude.ai/install.sh | bash
-   ```
-
-3. Install letscode:
+1. Run `./install.sh` from the extracted project or use Git below. Accept any prompts for Apple Command Line Tools and [Homebrew](https://brew.sh/). Setup uses Homebrew to install tmux when needed.
 
    ```bash
    git clone https://github.com/mtechraw/letscode-cli.git
@@ -163,13 +122,13 @@ letscode runs inside WSL and opens its windows in Windows Terminal.
    ./install.sh
    ```
 
-4. If the installer says `~/.local/bin` is not on your PATH, add it:
+2. If the installer says `~/.local/bin` is missing from PATH, add it to your shell profile.
 
    ```bash
    echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
    ```
 
-5. Open a new terminal and run `letscode claude`.
+3. Open a new terminal and run `letscode claude` or `letscode codex`.
 
 ### What the installer changes
 
@@ -187,9 +146,9 @@ You can run it again safely. Options:
 
 | Option | Effect |
 |---|---|
-| `--skip-codex` | Doesn't set up the mentor and the Terminal profile for Codex |
+| `--skip-codex` | Skips Codex CLI, its mentor integration and its Terminal profile |
 | `--skip-skills` | Doesn't install the two skill packs |
-| `--skip-plugins` | Installs only the `letscode` command, font and Terminal profiles |
+| `--skip-plugins` | Skips Claude Code, plugins and mentor integration. Installs Codex unless `--skip-codex` is set. |
 | `--local` | Loads the plugins from the cloned folder instead of GitHub |
 
 <details>
@@ -257,14 +216,14 @@ The Codex chat accepts its regular commands. Use `/model` to choose a model manu
 
 In the Codex **model pane**, keys **1–6** open Models, Overview, Metrics, Files, Commands and History. Models shows the selected model, helper roles, token counts and the reason for the choice. Other tabs rely on available session logs. Press **a** to enter Activity. Its keys **1–5** now control the activity tabs. Press **q** once to return to the model pane and again to close that pane.
 
-### The window on Windows
+### Split panes on macOS and Windows
 
-On WSL, the interactive chat stays on the left. The right side contains two panes. Click the pane you want to use before typing.
+The chat starts on the left. Click either right-hand pane to use it. On macOS, you can also press **Ctrl+B** followed by an arrow to change panes or **z** to zoom the selected pane. Press **a**, then **4** in the model pane to see usage.
 
 - **Terminal:** a normal shell in the same folder. It stays open when the chat ends; close it with `exit`.
 - **Model list:** the model on the chat (`main`) and on helpers (`sub`), what each has used in this session, and why the model was picked. It closes with the chat. The 5h limit is one figure for your whole account, because Claude Code doesn't report it per model.
 
-Your folder and arguments carry over to the new window. Environment variables set only in that shell don't; use `LETSCODE_CLI_NO_PANES=1` when you need them.
+On macOS, each launch uses a private tmux server in the current terminal. Launching inside an existing tmux session or over SSH keeps the current layout. On WSL, your folder and arguments carry over to the new window. Use `LETSCODE_CLI_NO_PANES=1` to keep shell-only environment variables on WSL.
 
 ### Settings
 
@@ -274,7 +233,7 @@ Set a variable before the command to try it for one launch. For example, `LETSCO
 |---|---|
 | `LETSCODE_CLI_NO_PANES=1` | Stays in the current terminal, without side panes |
 | `LETSCODE_CLI_NO_BOOT=1` | Skips the boot screen (any key also skips it) |
-| `LETSCODE_CLI_NO_HUD=1` | Suppress the Codex model pane on WSL while keeping the shell |
+| `LETSCODE_CLI_NO_HUD=1` | Suppress the Codex model pane on macOS or WSL while keeping the shell |
 | `LETSCODE_NO_ROUTER=1` | Open Codex without the routing relay or its temporary helper settings |
 | `LETSCODE_NO_PREVIEW=1` | Hide the automatic diff preview below the model list. The activity view can still display diffs. |
 | `LETSCODE_MAX_AGENTS` | Concurrent helpers per session, 1–12, default 3 |
@@ -493,7 +452,7 @@ Keep any installer flags you used previously, such as `--local`. Restart `letsco
 | Codex models shows no session | Start an interactive routed session first. Check that `LETSCODE_NO_ROUTER` is unset and that the client did not fall back to plain Codex. |
 | The terminal reports a curses error | Run `python3 -c "import curses"` and check `echo "$TERM"` in an interactive terminal. Use a terminal with a matching terminfo entry. |
 | `letscode-cli: command not found` | Use `letscode claude` or `letscode codex` to open a workspace. |
-| "No Windows Terminal here" | Expected on Linux, on macOS and over SSH. Set `LETSCODE_CLI_NO_PANES=1` to hide the message. |
+| Missing side panes on macOS | Check `tmux -V` and launch in a fresh local terminal outside tmux with `LETSCODE_CLI_NO_PANES` unset. The Codex model pane needs the router. |
 | Symbols look wrong | Choose **FiraCode Nerd Font** in your terminal's settings. |
 
 ## Uninstall

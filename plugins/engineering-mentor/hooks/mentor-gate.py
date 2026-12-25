@@ -21,6 +21,7 @@ import re
 import shlex
 import sys
 import time
+import tempfile
 
 STATE_DIR = os.environ.get("MENTOR_STATE_DIR") or os.path.expanduser("~/.claude/mentor-state/sessions")
 HOME = os.path.expanduser("~")
@@ -36,10 +37,10 @@ ACTIVATE = re.compile(r"(?<![\w$-])\$engineering-mentor(?![\w-])")
 LINKED_MENTION = re.compile(r"\[\$engineering-mentor\]\([^)]*\)")
 READ_ONLY_COMMANDS = {
     "ls", "cat", "head", "tail", "grep", "rg", "wc", "pwd", "echo", "which", "file", "stat", "tree", "du",
-    "df", "diff", "cmp", "cd", "nl", "sort", "uniq", "cut", "basename", "dirname", "realpath", "readlink", "env", "date",
+    "df", "diff", "cmp", "cd", "nl", "cut", "basename", "dirname", "realpath", "readlink",
 }
 READ_ONLY_GIT = {"log", "diff", "show", "status", "blame", "rev-parse", "ls-files", "shortlog", "describe", "grep"}
-READ_ONLY_MCP_VERBS = re.compile(r"(^|_)(get|list|read|search|query|fetch|describe|view|find|lookup)(_|$)", re.I)
+CLAUDE_SAFE_TOOLS = {"Read", "Grep", "Glob", "WebSearch", "WebFetch", "AskUserQuestion", "ToolSearch"}
 # Paths the model must never touch while a mentor task is active: the gate, its state, settings and the skill.
 PROTECTED = [
     os.path.join(HOME, ".claude", "mentor-state"),
@@ -84,11 +85,10 @@ def load_state(session_id):
 
 
 def save_state(session_id, approved):
-    os.makedirs(STATE_DIR, exist_ok=True)
-    tmp = state_path(session_id) + ".tmp"
-    with open(tmp, "w") as f:
+    os.makedirs(STATE_DIR, exist_ok=True, mode=0o700)
+    with tempfile.NamedTemporaryFile("w", dir=STATE_DIR, delete=False) as f:
         json.dump({"session_id": session_id, "approved": approved, "changed_at": time.time()}, f)
-    os.replace(tmp, state_path(session_id))
+    os.replace(f.name, state_path(session_id))
 
 
 def deny(reason):
@@ -123,16 +123,16 @@ def bash_is_read_only(command):
         name = words[0]
         if name == "git":
             rest = words[1:]
-            while rest[:1] and rest[0] in ("-C", "-c", "--git-dir", "--work-tree"):
+            while rest[:1] and rest[0] in ("-C",):
                 rest = rest[2:]  # these options take a value; the subcommand comes after it
-            sub = next((w for w in rest if not w.startswith("-")), "")
+            sub = rest[0] if rest else ""
             if sub not in READ_ONLY_GIT or any(w.startswith("--output") or w == "-o" for w in words):
                 return False
         elif name == "sed":
-            if "-n" not in words or any(w.startswith("-i") for w in words):
+            if len(words) < 3 or words[1] != "-n" or not re.fullmatch(r"\d+(,\d+)?p", words[2]) or any(arg.startswith("-") for arg in words[3:]):
                 return False
         elif name == "find":
-            if any(w in ("-delete", "-exec", "-execdir", "-ok", "-fprint", "-fls") for w in words):
+            if any(w.startswith("-") and w not in {"-name", "-iname", "-type", "-print", "-maxdepth"} for w in words):
                 return False
         elif name not in READ_ONLY_COMMANDS:
             return False
@@ -189,11 +189,9 @@ def on_tool(event):
         deny(why)
     if tool == "Bash" and (not command.strip() or not bash_is_read_only(command)):
         deny(why + " Only read-only commands may run before approval.")
-    if tool.startswith("mcp__"):
-        if not READ_ONLY_MCP_VERBS.search(tool.split("__")[-1]):
-            deny(why + " MCP tools that may change state are blocked.")
-    elif CODEX and tool != "Bash" and tool not in CODEX_SAFE_TOOLS:
-        deny(why + f" Unknown tool {tool!r} is blocked until approval.")
+    safe = CODEX_SAFE_TOOLS if CODEX else CLAUDE_SAFE_TOOLS
+    if tool != "Bash" and tool not in safe:
+        deny(why + " Only explicitly allowed tools may run while locked.")
 
 
 def main():

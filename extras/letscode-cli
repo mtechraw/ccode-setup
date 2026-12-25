@@ -5,6 +5,10 @@
 # Arguments are passed on to claude. Skip the boot screen with any key or LETSCODE_CLI_NO_BOOT=1.
 self="$(realpath "${BASH_SOURCE[0]}" 2>/dev/null || echo "${BASH_SOURCE[0]}")" # older macOS has no realpath
 bin_dir="$(cd "$(dirname "$self")" && pwd)"
+# A new WSL process does not inherit arbitrary shell variables.
+if [[ ${LETSCODE_PRIVACY:-0} == 1 || ( -n ${WSL_DISTRO_NAME:-} && ${LETSCODE_NO_PREVIEW:-0} == 1 ) ]]; then
+  export LETSCODE_CLI_NO_PANES=1
+fi
 run_id_format='^letscode-cli-[0-9]+-[0-9]+$'
 
 # ---- second starts, inside the panes that this script opened
@@ -37,7 +41,7 @@ plain_claude() {
   unset LETSCODE_CLI_HUD LETSCODE_CLI_RUN_ID LETSCODE_CLI_COLS LETSCODE_CLI_FORCED_MODEL # set when this runs inside a letscode-cli chat
   exec claude "$@"
 }
-if [[ ! -t 0 || ! -t 1 ]]; then plain_claude "$@"; fi
+if [[ ! -t 0 || ! -t 1 || ${LETSCODE_PRIVACY:-0} == 1 ]]; then plain_claude "$@"; fi
 case "${1:-}" in
   accept-program|agents|attach|auth|auto-mode|doctor|gateway|import|install|logs|mcp|plugin|plugins|purge|respawn|rm|setup-token|stop|kill|ultrareview|update|upgrade)
     plain_claude "$@" ;;

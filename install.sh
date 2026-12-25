@@ -2,6 +2,8 @@
 # One-shot installer for the letscode-cli setup: Claude Code plugins (mentor skill, rules and gate; HUD), the `letscode` command,
 # the rotating aicode logo, FiraCode Nerd Font, and dedicated Windows Terminal profiles on WSL.
 # For Codex: `letscode codex` and the engineering-mentor skill, rules and gate hook.
+#   --dry-run       preview setup without making changes
+#   --local-only    install bundled launcher and appearance only, no downloads
 # Safe to re-run. Usage: ./install.sh [--local] [--skip-skills] [--skip-plugins] [--skip-codex]
 #   --local         use this folder as the plugin marketplace instead of github.com/mtechraw/letscode-cli, also if that is already added
 #   --skip-skills   don't add the coding skill packs (agent-skills, superpowers)
@@ -18,16 +20,31 @@ use_local=false
 skip_plugins=false
 skip_codex=false
 skip_skills=false
+dry_run=false
+local_only=false
 for arg in "$@"; do
   case "$arg" in
+    --dry-run) dry_run=true ;;
+    --local-only) local_only=true; skip_plugins=true; skip_codex=true ;;
     --local) use_local=true ;;
     --skip-plugins) skip_plugins=true ;;
     --skip-skills) skip_skills=true ;;
     --skip-codex) skip_codex=true ;;
-    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
     *) echo "Unknown option: $arg" >&2; exit 1 ;;
   esac
 done
+
+if $dry_run; then
+  printf 'Install launchers, fonts and terminal appearance for %s\n' "$HOME"
+  if ! $local_only; then echo 'Check and install missing system packages'; fi
+  if ! $skip_plugins; then
+    echo 'Check Claude Code and configure plugins and read permission'
+    if ! $skip_skills; then echo 'Install additional skill packs'; fi
+  fi
+  if ! $skip_codex; then echo 'Check Codex CLI and configure integration when plugins are enabled'; fi
+  exit 0
+fi
 
 # Count completed operations. External installers don't report download percentages.
 live=false
@@ -157,12 +174,16 @@ step "System tools and command-line clients"
 source "$REPO_DIR/extras/install-deps.sh"
 original_path=$PATH
 export PATH="$PATH:$HOME/.local/bin"
-system_tools
+if $local_only; then
+  has git && has tput && python_ready || { warn "Install Git, tput and Python 3.9+ with curses first."; exit 1; }
+else
+  system_tools
+fi
 if ! $skip_plugins; then
-  install_client claude bash https://claude.ai/install.sh
+  install_client claude bash https://claude.ai/install.sh LETSCODE_CLAUDE_SHA256
 fi
 if ! $skip_codex; then
-  install_client codex sh https://chatgpt.com/codex/install.sh
+  install_client codex sh https://chatgpt.com/codex/install.sh LETSCODE_CODEX_SHA256
 fi
 
 # ---------------------------------------------------------------- plugins
@@ -208,21 +229,29 @@ $skip_plugins && printf '    Plugins skipped. The Claude model list needs letsco
 # would ask (or, headless, refuse) every time. This adds one read-only rule for that folder to settings.json.
 if ! $skip_plugins; then
   step "engineering-mentor read permission"
-  python3 - <<'PY' && ok "settings.json allows reading the mentor skill's files (backup: settings.json.bak-letscode-cli)" || warn "could not update ~/.claude/settings.json; add the rule from docs/mentor.md by hand"
-import json, os, shutil
+  python3 -I - <<'PY' && ok "settings.json allows reading the mentor skill's files (backup: settings.json.bak-letscode-cli)" || warn "could not update ~/.claude/settings.json; add the rule from docs/mentor.md by hand"
+import json, os, tempfile
+from pathlib import Path
+
+def private_write(target, data):
+    with tempfile.NamedTemporaryFile(dir=os.path.dirname(target), delete=False) as tmp:
+        try:
+            tmp.write(data)
+            tmp.close()
+            os.replace(tmp.name, target)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+
 path = os.path.expanduser("~/.claude/settings.json")
 rule = "Read(~/.claude/plugins/cache/letscode-cli/engineering-mentor/**)"
 settings = json.load(open(path)) if os.path.exists(path) else {}
 allow = settings.setdefault("permissions", {}).setdefault("allow", [])
 if rule not in allow:
     if os.path.exists(path):
-        shutil.copy(path, path + ".bak-letscode-cli")
+        private_write(path + ".bak-letscode-cli", Path(path).read_bytes())
     allow.append(rule)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = path + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(settings, f, indent=2)
-    os.replace(tmp, path)
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    private_write(path, json.dumps(settings, indent=2).encode())
 PY
 fi
 
@@ -232,6 +261,10 @@ modules=(codex_relay.py codex_router.py team.py board.py terminal_view.py macos-
 step "letscode launcher" "$(( ${#commands[@]} + ${#modules[@]} + 1 ))"
 lib="$HOME/.local/share/letscode"
 mkdir -p "$HOME/.local/bin" "$lib"
+state_dir="$HOME/.local/state/letscode-cli"
+if [[ -L $state_dir ]]; then echo "Refusing linked dashboard state directory" >&2; exit 1; fi
+mkdir -p "$state_dir"
+chmod 700 "$state_dir"
 for f in "${commands[@]}"; do
   install -m 755 "$REPO_DIR/extras/$f" "$lib/$f"
   advance "$f"

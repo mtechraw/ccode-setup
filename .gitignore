@@ -13,3 +13,9 @@ plugins/*/.claude-plugin/types/
 *.tmp
 *~
 *.bundle
+
+.env
+.env.*
+!.env.example
+*.pem
+*.key

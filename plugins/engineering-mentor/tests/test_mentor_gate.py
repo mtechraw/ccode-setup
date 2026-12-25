@@ -67,10 +67,11 @@ class Gate(GateBase):
 
     def test_locked_mcp(self):
         self.prompt("/engineering-mentor")
+        self.assertEqual(self.tool("FutureTool"), "deny")
         self.assertEqual(self.tool("mcp__db__run_update", sql="x"), "deny")
         self.assertEqual(self.tool("mcp__jira__create_issue"), "deny")
-        self.assertEqual(self.tool("mcp__jira__get_issue", key="X-1"), "allow")
-        self.assertEqual(self.tool("mcp__docs__search_pages", q="x"), "allow")
+        self.assertEqual(self.tool("mcp__jira__get_issue", key="X-1"), "deny")
+        self.assertEqual(self.tool("mcp__docs__search_pages", q="x"), "deny")
 
     # --- approval comes only from the developer's own standalone prompt
     def test_standalone_approval_unlocks(self):

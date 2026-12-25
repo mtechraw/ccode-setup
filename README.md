@@ -83,7 +83,9 @@ Run `./install.sh` from a checkout or extracted source archive using Bash. Setup
 | Codex only | Codex access | `./install.sh --skip-plugins` |
 | Local task tracking only | Git and a repository with at least one commit | `./install.sh --skip-plugins --skip-codex` |
 
-Setup installs missing clients using their official native installers before configuring plugins and launchers. It reuses existing clients. Sign in when you first open each one. The Codex-only path includes routing and helper definitions and skips the optional mentor integration.
+Run `./install.sh --dry-run` to preview setup. Use `--local-only` for the bundled launcher and appearance without package downloads or plugin registration. This differs from `--local`, which only selects the local marketplace.
+
+Setup reuses installed clients. Install missing clients and Homebrew separately or supply independently reviewed lowercase SHA-256 digests for the exact bootstrap scripts via `LETSCODE_CLAUDE_SHA256`, `LETSCODE_CODEX_SHA256` and `LETSCODE_HOMEBREW_SHA256` as needed. Setup stops before executing a script if its digest is missing or different. These checks cover the bootstrap scripts only. Review their downstream downloads separately. Sign in when you first open each one. The Codex-only path includes routing and helper definitions and skips the optional mentor integration.
 
 To try the Git view without installing anything, run `./extras/letscode activity /path/to/your/project` from this clone.
 
@@ -235,7 +237,8 @@ Set a variable before the command to try it for one launch. For example, `LETSCO
 | `LETSCODE_CLI_NO_BOOT=1` | Skips the boot screen (any key also skips it) |
 | `LETSCODE_CLI_NO_HUD=1` | Suppress the Codex model pane on macOS or WSL while keeping the shell |
 | `LETSCODE_NO_ROUTER=1` | Open Codex without the routing relay or its temporary helper settings |
-| `LETSCODE_NO_PREVIEW=1` | Hide the automatic diff preview below the model list. The activity view can still display diffs. |
+| `LETSCODE_NO_PREVIEW=1` | Hide automatic previews in model panes and Tasks. The explicit Diff tab remains available. On WSL this keeps the session in the current terminal. |
+| `LETSCODE_PRIVACY=1` | Hide LetsCode dashboards, activity and side panes. Claude runs directly without HUD routing. Client chat, status lines, provider requests and client history are unaffected. |
 | `LETSCODE_MAX_AGENTS` | Concurrent helpers per session, 1–12, default 3 |
 | `LETSCODE_MAX_HAIKU`, `LETSCODE_MAX_SONNET`, `LETSCODE_MAX_OPUS` | Optional Claude limits by model tier for ordinary helper launches |
 | `LETSCODE_ISOLATE_BUILDERS=1` | Have Claude create an independent worktree for each builder |
@@ -270,7 +273,7 @@ The standalone view has no active session, so Agents and Usage may be empty. Vie
 
 | Role | Use it for | Claude | Codex |
 |---|---|---|---|
-| `quick` | Lookups and existing checks | Haiku | Luna |
+| `quick` | Lookups and reading check results | Haiku | Luna |
 | `explorer` | Trace a code path with file and line references | Haiku | Luna |
 | `sweep` | Find all matches or group repeated failures | Haiku | Luna |
 | `builder` | Implement and verify a scoped change | Sonnet | Sol |
@@ -421,7 +424,7 @@ The relay uses the experimental Codex app server over a private Unix socket. See
 | Claude model pane | Per-run JSON under `~/.local/state/letscode-cli/` with the working directory, model choices, usage and helper descriptions. Normally removed when the pane closes. |
 | Codex relay | Private temporary folder containing the local socket, helper configuration and display snapshot. The client maintains its own session history. |
 | Named tasks | `letscode/tasks/NAME/` under the directory printed by `git rev-parse --git-common-dir`. Shared across that repository’s worktrees and retained after cleanup. |
-| Activity view | Reads local Git changes and task data. Its diff preview can show sensitive tracked content. Hide it with `LETSCODE_NO_PREVIEW=1` before screen sharing. |
+| Activity view | Reads local Git changes and task data. Its diff preview can show sensitive tracked content. Use `LETSCODE_PRIVACY=1` before screen sharing. Command views mask common credential markers but cannot identify every secret. |
 
 The AI clients send requests to their providers using your account. Automatic rating can send parts of your current request and the preceding response, and helper work can add usage. Keep credentials out of prompts and notes. A worktree separates files and branches while retaining access to the same repository and local environment.
 

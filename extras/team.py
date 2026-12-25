@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 import time
+import tempfile
 from pathlib import Path
 
 STATES = ("running", "waiting", "review", "completed", "failed")
@@ -65,10 +66,11 @@ def records(directory, history=False):
 def save(folder, task, note):
     task["updated"] = time.time()
     task["note"] = note
-    tmp = folder / "task.tmp"
-    tmp.write_text(json.dumps(task))
-    tmp.replace(folder / "task.json")
-    with (folder / "PROGRESS.md").open("a") as log:
+    with tempfile.NamedTemporaryFile("w", dir=folder, delete=False) as tmp:
+        json.dump(task, tmp)
+    os.replace(tmp.name, folder / "task.json")
+    fd = os.open(folder / "PROGRESS.md", os.O_APPEND | os.O_CREAT | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "a") as log:
         log.write(f"- {time.strftime('%Y-%m-%d %H:%M:%S')} [{task['state']}] {note}\n")
 
 

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # System packages and native AI clients, sourced by install.sh before plugin setup.
 has() { command -v "$1" >/dev/null 2>&1; }
 
@@ -6,11 +7,27 @@ python_ready() {
 }
 
 # Download completely before running a vendor installer. Keep stdin for prompts.
-vendor_install() {
-  local shell=$1 url=$2 script
-  script=$(curl -fsSL --proto '=https' "$url") || return 1
-  [[ -n $script ]] && "$shell" -c "$script"
-}
+vendor_install() (
+  local shell=$1 url=$2 variable=$3 script expected actual
+  expected=${!variable:-}
+  if [[ ! $expected =~ ^[0-9a-f]{64}$ ]]; then
+    warn "Install the dependency separately or set $variable to a reviewed SHA-256 for $url."
+    return 1
+  fi
+  script=$(mktemp) || return 1
+  trap 'rm -f -- "$script"' EXIT
+  curl -q -fsSL --proto '=https' --proto-redir '=https' "$url" > "$script" || return 1
+  if has sha256sum; then
+    actual=$(sha256sum < "$script") || return 1
+  else
+    actual=$(shasum -a 256 < "$script") || return 1
+  fi
+  if [[ ${actual%% *} != "$expected" || ! -s $script ]]; then
+    warn "Installer verification failed for $url"
+    return 1
+  fi
+  "$shell" -c "$(cat "$script")"
+)
 
 as_admin() {
   if (( EUID == 0 )); then
@@ -42,7 +59,7 @@ install_homebrew() {
     warn "Restore macOS /usr/bin/curl to download Homebrew."
     return 1
   fi
-  vendor_install /bin/bash https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh
+  vendor_install /bin/bash https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh LETSCODE_HOMEBREW_SHA256
 }
 
 system_tools() {
@@ -105,7 +122,7 @@ install_client() {
     return
   fi
   printf '    Installing %s\n' "$name"
-  if ! vendor_install "$shell" "$url" || ! "$name" --version; then
+  if ! vendor_install "$shell" "$url" "$4" || ! "$name" --version; then
     warn "Could not install $name. Check the error above and rerun ./install.sh."
     return 1
   fi

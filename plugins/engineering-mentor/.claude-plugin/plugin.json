@@ -1,6 +1,6 @@
 {
   "name": "engineering-mentor",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "description": "Human-first engineering mentor skill (S0-S10 workflow, manual activation only) plus its global rules and gate hook",
   "author": {
     "name": "Mukesh Rawat"

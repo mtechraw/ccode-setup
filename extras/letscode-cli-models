@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import signal
+import stat
 import select
 import sys
 import textwrap
@@ -221,13 +222,20 @@ def remove(path):
 def remove_old_files(folder, now):
     """State files left behind by windows that were closed or crashed."""
     try:
+        parent = os.lstat(folder)
+        if not stat.S_ISDIR(parent.st_mode) or parent.st_uid != os.getuid():
+            return
         names = os.listdir(folder)
     except OSError:
         return
     for name in names:
         path = os.path.join(folder, name)
         try:
-            if RUN_ID.fullmatch(name.split(".json")[0]) and now - os.path.getmtime(path) > OLD_FILE_S:
+            if not re.fullmatch(r"letscode-cli-[0-9]+-[0-9]+\.json(?:\.tmp)?", name):
+                continue
+            info = os.lstat(path)
+            if (stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
+                    and now - info.st_mtime > OLD_FILE_S):
                 os.remove(path)
         except OSError:
             pass

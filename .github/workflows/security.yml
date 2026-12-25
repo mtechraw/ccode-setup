@@ -53,11 +53,11 @@ jobs:
         with:
           persist-credentials: false
       - name: ShellCheck
-        run: shellcheck --severity=error install.sh extras/letscode extras/letscode-cli extras/statusline.sh plugins/*/hooks/*.sh
+        run: shellcheck --severity=error install.sh extras/install-deps.sh extras/macos-panes.sh extras/letscode extras/letscode-cli extras/statusline.sh plugins/*/hooks/*.sh
       - name: Install analysis tools
         run: |
           python3 -m venv "$RUNNER_TEMP/tools"
-          "$RUNNER_TEMP/tools/bin/pip" install -r .github/security/requirements.txt
+          "$RUNNER_TEMP/tools/bin/pip" install --only-binary=:all: --require-hashes -r .github/security/requirements.txt
           echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
       - name: Bandit
         run: bandit -ll -r extras plugins assets docs extras/letscode-cli-boot extras/letscode-cli-models extras/letscode-hud

@@ -1,0 +1,5 @@
+/.github/ @mtechraw
+/install.sh @mtechraw
+/extras/ @mtechraw
+/plugins/*/hooks/ @mtechraw
+/plugins/*/codex/ @mtechraw

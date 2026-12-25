@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Sourced by the interactive launchers after they have handled batch commands.
 macos_panes() {
   local client=$1 command right

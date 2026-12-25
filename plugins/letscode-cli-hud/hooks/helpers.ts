@@ -15,8 +15,8 @@ const ACTIVE = new Set(['pending', 'running', 'waiting'])
 const HELPERS = [
   {
     name: 'quick', model: 'haiku',
-    description: 'Fast helper for searching, listing, looking things up and running existing checks. Not for writing code.',
-    prompt: 'You are a fast helper for a coding assistant. Search, read, list or run the checks you are asked for, and change no files. Report only what was asked: paths with line numbers, short excerpts, pass or fail counts. If the task turns out to need judgment or code changes, stop and say so.',
+    description: 'Fast helper for searching, listing, looking things up and reading check results. Not for writing code.',
+    prompt: 'You are a fast helper for a coding assistant. Search, read, list or inspect existing check results, and change no files. Report only what was asked: paths with line numbers, short excerpts, pass or fail counts. If the task turns out to need judgment or code changes, stop and say so.',
   },
   {
     name: 'builder', model: 'sonnet',
@@ -52,7 +52,7 @@ const HELPERS = [
 
 // Sent once at the start of a chat. It must never vary: a changed system prompt loses the whole prompt cache.
 const instruction = () => `# Parallel helpers
-Split independent work between subagents and start them in parallel, at most ${maxRunning} at once: letscode-cli-hud:quick for searching, listing and running checks; letscode-cli-hud:builder for normal coding, tests and docs; letscode-cli-hud:expert for hard, separate parts. Use letscode-cli-hud:explorer to trace code, letscode-cli-hud:sweep for exhaustive searches and letscode-cli-hud:researcher for sourced research. Give builders a scope, expected result and checks. For a letscode team task, supply its worktree and task name, share progress through letscode team note, and have letscode-cli-hud:reviewer inspect the diff before integration. Do small jobs yourself. During an engineering-mentor task, follow the mentor's rules on subagents and models instead.`
+Split independent work between subagents and start them in parallel, at most ${maxRunning} at once: letscode-cli-hud:quick for searching, listing and reading check results; letscode-cli-hud:builder for normal coding, tests and docs; letscode-cli-hud:expert for hard, separate parts. Use letscode-cli-hud:explorer to trace code, letscode-cli-hud:sweep for exhaustive searches and letscode-cli-hud:researcher for sourced research. Give builders a scope, expected result and checks. For a letscode team task, supply its worktree and task name, share progress through letscode team note, and have letscode-cli-hud:reviewer inspect the diff before integration. Do small jobs yourself. During an engineering-mentor task, follow the mentor's rules on subagents and models instead.`
 
 let isEnabled = false
 let starting = 0
@@ -68,7 +68,7 @@ export async function startHelpers($: EngineInterface): Promise<void> {
   limits.set('opus', limit(await $.env.get('LETSCODE_MAX_OPUS'), maxRunning))
   const isolate = (await $.env.get('LETSCODE_ISOLATE_BUILDERS')) === '1'
   for (const helper of HELPERS) {
-    if (['builder', 'expert', 'quick'].includes(helper.name)) {
+    if (['builder', 'expert'].includes(helper.name)) {
       await $.agent.register({ ...helper, ...(isolate && helper.name === 'builder' ? { isolation: 'worktree' as const } : {}) })
     } else {
       await $.agent.register({ ...helper, tools: ['Read', 'Grep', 'Glob', 'WebFetch', 'WebSearch'] })

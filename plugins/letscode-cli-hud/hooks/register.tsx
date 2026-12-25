@@ -257,8 +257,9 @@ export const register: Register = on => {
     const startedAt = await $.clock.now()
     const id = typeof input.tool_use_id === 'string' ? input.tool_use_id : `${e.tool}-${startedAt}`
     const touch = fileTouch(e.tool, input)
+    const sensitive = e.tool === 'Bash' && /password|passwd|secret|token|api[_-]?key|authorization|bearer|credential|:\/\/[^/\s]+@|--user\b|(?:^|\s)-u\s/i.test(e.command + ' ' + (e.description ?? ''))
     const run: CommandRun | null = e.tool === 'Bash'
-      ? { id, command: oneLine(e.command), description: oneLine(e.description ?? ''), status: 'running', note: null, startedAt, elapsedMs: null }
+      ? { id, command: sensitive ? '[sensitive command hidden]' : oneLine(e.command), description: sensitive ? '' : oneLine(e.description ?? ''), status: 'running', note: null, startedAt, elapsedMs: null }
       : null
     await Promise.all([
       run ? setCommand($, run) : undefined,

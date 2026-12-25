@@ -147,6 +147,10 @@ class Team(unittest.TestCase):
         with patch.dict(os.environ, LETSCODE_NO_PREVIEW="1"), patch.object(board, "changes") as read:
             self.assertEqual(board.Preview().rows(self.root, 55, 10), [])
             read.assert_not_called()
+            self.assertFalse(board.show_diff(0, False))
+            self.assertTrue(board.show_diff(1, False))
+        with patch.dict(os.environ, LETSCODE_PRIVACY="1"):
+            self.assertFalse(board.show_diff(1, False))
 
     def test_terminal(self):
         self.start()

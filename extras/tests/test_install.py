@@ -3,6 +3,7 @@
 
 The installer runs in a temporary home folder, with a stand-in for claude that records how it was called.
 """
+import hashlib
 import os
 from pathlib import Path
 import runpy
@@ -89,6 +90,15 @@ class Install(unittest.TestCase):
                 cli.assert_called_with("disable", "previous-hud@previous-name", "--scope", "user")
                 self.assertEqual(cli.call_count, 3)
 
+    def test_unexpected_marketplace_is_rejected(self):
+        register = runpy.run_path(os.path.join(REPO, "extras", "marketplace.py"))["register"]
+        wrong = dict(name="letscode-cli", source="github", repo="example/other")
+        cli = Mock()
+        with patch.dict(register.__globals__, entries=lambda: [wrong], claude=cli):
+            with self.assertRaises(SystemExit):
+                register(False)
+            cli.assert_not_called()
+
     def test_adds_the_coding_skills(self):
         calls, _ = self.install()
         self.assertIn("plugin marketplace add mtechraw/letscode-cli --sparse .claude-plugin plugins", calls)
@@ -99,6 +109,9 @@ class Install(unittest.TestCase):
         calls, _ = self.install("--skip-skills")
         self.assertEqual(self.installed(calls), OWN)
         self.assertFalse([c for c in calls if "addyosmani" in c])
+
+    def test_local_only_skips_plugins(self):
+        self.assertEqual(self.install("--local-only")[0], [])
 
     def test_skip_plugins_installs_none(self):
         self.assertEqual(self.install("--skip-plugins")[0], [])
@@ -124,6 +137,15 @@ echo 'cp "$HOME/bin/client" "$HOME/.local/bin/'"$name"'"'
             for name in ("brew", "tmux"):
                 (tools / name).symlink_to(curl)
             env = {"HOME": home, "PATH": f"{tools}:/usr/bin:/bin", "FAIL_ON": ""}
+            for client in ("claude", "codex"):
+                script = ('mkdir -p "$HOME/.local/bin"\n'
+                          f'cp "$HOME/bin/client" "$HOME/.local/bin/{client}"\n')
+                env[f"LETSCODE_{client.upper()}_SHA256"] = hashlib.sha256(script.encode()).hexdigest()
+            bad = subprocess.run(["bash", os.path.join(REPO, "install.sh"), "--skip-skills"],
+                                 env=dict(env, LETSCODE_CLAUDE_SHA256="0" * 64), capture_output=True)
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertFalse(Path(home, ".local/bin/claude").exists())
+            Path(home, "calls").write_text("")
             for _ in range(2):
                 result = subprocess.run(["bash", os.path.join(REPO, "install.sh"), "--skip-skills"],
                                         env=env, capture_output=True, text=True, timeout=60)

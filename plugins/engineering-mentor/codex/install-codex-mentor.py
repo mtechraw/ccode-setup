@@ -14,6 +14,8 @@ import os
 import shutil
 import sys
 import time
+import tempfile
+from pathlib import Path
 
 HOME = os.path.expanduser("~")
 CODEX_HOME = os.environ.get("CODEX_HOME") or os.path.join(HOME, ".codex")
@@ -67,6 +69,15 @@ def our_entries():
     }
 
 
+def private_write(target, data):
+    with tempfile.NamedTemporaryFile(dir=CODEX_HOME, delete=False) as tmp:
+        tmp.write(data)
+    try:
+        os.replace(tmp.name, target)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
+
+
 def install_hooks_json():
     config = {}
     if os.path.exists(HOOKS_JSON):
@@ -80,12 +91,8 @@ def install_hooks_json():
     if json.dumps(config, sort_keys=True) == before:
         return f"{HOOKS_JSON} already has the mentor hooks"
     if os.path.exists(HOOKS_JSON):
-        shutil.copy(HOOKS_JSON, HOOKS_JSON + ".bak-letscode-cli")
-    tmp = HOOKS_JSON + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump(config, f, indent=2)
-        f.write("\n")
-    os.replace(tmp, HOOKS_JSON)
+        private_write(HOOKS_JSON + ".bak-letscode-cli", Path(HOOKS_JSON).read_bytes())
+    private_write(HOOKS_JSON, (json.dumps(config, indent=2) + "\n").encode())
     return f"mentor hooks added to {HOOKS_JSON} (trust them once in Codex: /hooks)"
 
 

@@ -5,6 +5,7 @@ import curses
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import textwrap
 import subprocess
@@ -154,6 +155,8 @@ class Session:
         if kind == "CommandExecution":
             argv = item.get("command") or []
             command = (argv[-1] if len(argv) >= 3 and argv[-2] in ("-c", "-lc") else shlex.join(argv)) if isinstance(argv, list) else argv
+            if re.search(r"(?i)password|passwd|secret|token|api[_-]?key|authorization|bearer|credential|://[^/\s]+@|--user\b|(?:^|\s)-u\s", command):
+                command = "[sensitive command hidden]"
             key = item.get("id")
             if key:
                 for old in list(self.commands):
@@ -472,6 +475,8 @@ def active_sessions():
 
 
 if __name__ == "__main__":
+    if os.getenv("LETSCODE_PRIVACY") == "1":
+        sys.exit("Dashboard hidden by LETSCODE_PRIVACY.")
     if sys.argv[1:2] == ["--board"]:
         from board import monitor
         curses.wrapper(monitor, [str(Path(p).resolve()) for p in sys.argv[2:]] or [os.getcwd()])

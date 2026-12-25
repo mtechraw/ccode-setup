@@ -3,6 +3,10 @@
 self="$(realpath "${BASH_SOURCE[0]}" 2>/dev/null)" ||
   self="$(readlink "${BASH_SOURCE[0]}" || echo "${BASH_SOURCE[0]}")" # older macOS has no realpath
 bin_dir="$(cd "$(dirname "$self")" && pwd)"
+# A new WSL process does not inherit arbitrary shell variables.
+if [[ ${LETSCODE_PRIVACY:-0} == 1 || ( -n ${WSL_DISTRO_NAME:-} && ${LETSCODE_NO_PREVIEW:-0} == 1 ) ]]; then
+  export LETSCODE_CLI_NO_PANES=1
+fi
 
 usage() {
   cat <<'EOF'

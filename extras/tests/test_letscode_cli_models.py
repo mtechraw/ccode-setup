@@ -212,6 +212,9 @@ class Program(unittest.TestCase):
                 with open(path, "w") as f:
                     json.dump(STATE, f)
             week_ago = time.time() - 8 * 86_400
+            backup = old + '.bak'
+            open(backup, 'w').close()
+            os.utime(backup, (week_ago, week_ago))
             os.utime(old, (week_ago, week_ago))
             os.utime(other, (week_ago, week_ago))
             out, code, took = self.run_until_parent_ends(home)
@@ -219,7 +222,7 @@ class Program(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertLess(took, 3)
             self.assertIn("\x1b[?25h", out)  # the cursor comes back
-            self.assertEqual(sorted(os.listdir(folder)), ["letscode-cli-5-6.json", "notes.txt"])
+            self.assertEqual(sorted(os.listdir(folder)), ["letscode-cli-3-4.json.bak", "letscode-cli-5-6.json", "notes.txt"])
 
     def test_refuses_a_bad_run_id_or_pid(self):
         for args in (["../x", "1"], ["letscode-cli-1-2", "x"], []):

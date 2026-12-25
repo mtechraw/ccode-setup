@@ -240,6 +240,7 @@ const running = (n: number, status = 'running') => Array.from({ length: n }, (_,
 test('seven helpers are registered across the three models', async ($, on) => {
   const e = engine($, on)
   await e.start()
+  expect(e.world.registered.find(a => a.name === 'quick')?.tools).toEqual(['Read', 'Grep', 'Glob', 'WebFetch', 'WebSearch'])
   expect(e.world.registered.map(({ name, model }) => ({ name, model }))).toEqual([
     { name: 'quick', model: 'haiku' }, { name: 'builder', model: 'sonnet' }, { name: 'expert', model: 'opus' },
     { name: 'explorer', model: 'haiku' }, { name: 'sweep', model: 'haiku' },

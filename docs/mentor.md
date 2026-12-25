@@ -13,11 +13,11 @@ It never starts by itself. Type `/engineering-mentor` to start it for one task, 
 ## How the gate works
 
 - It does nothing until you type `/engineering-mentor`. Other sessions are not affected.
-- During a mentor task it blocks file edits, commands with side effects (installs, test runs, commits, `rm`, redirects) and MCP calls that change something. Read-only commands such as `ls`, `cat`, `grep` and `git log` still work.
+- During a mentor task it blocks file edits, commands with side effects (installs, test runs, commits, `rm`, redirects) and all MCP calls until approval. Read-only commands such as `ls`, `cat`, `grep` and `git log` still work.
 - Only a message you type on its own, `APPROVE IMPLEMENTATION`, unlocks it. `LOCK IMPLEMENTATION` locks it again. A new `/engineering-mentor` starts locked.
 - Damaged or mismatched state stays locked. During a mentor task the gate also blocks changes to itself, its state, the skill, `~/.claude/settings*.json` and `~/.claude/CLAUDE.md`.
 
-**Limits:** the gate can't check whether you really passed the assessment, or which files are in scope after approval; the skill handles those. Commands you run yourself with `!` aren't checked. Without `python3` the gate is off.
+**Limits:** Shell filtering is a best-effort guard. Use a client sandbox for filesystem isolation. the gate can't check whether you really passed the assessment, or which files are in scope after approval; the skill handles those. Commands you run yourself with `!` aren't checked. Without `python3` the gate is off.
 
 State is one small file per mentor session in `~/.claude/mentor-state/sessions/`. It is safe to delete.
 

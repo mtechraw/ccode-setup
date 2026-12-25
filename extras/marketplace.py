@@ -26,12 +26,18 @@ def previous(entry):
     return entry["name"] != NAME and (local(entry) or entry.get("repo") == REPO)
 
 
+def official(entry):
+    return entry.get("source") == "github" and entry.get("repo") == REPO
+
+
 def register(force_local):
     markets = entries()
     current = next((m for m in markets if m["name"] == NAME), None)
     if current and local(current):
         print(f"Using {NAME} from {ROOT}")
         return
+    if current and not official(current):
+        sys.exit(f"Unexpected source for {NAME}. Check claude plugin marketplace list before installing.")
     renamed = any(local(m) and previous(m) for m in markets)
     if not force_local and not any(previous(m) for m in markets):
         if current:
@@ -39,7 +45,7 @@ def register(force_local):
                 sys.exit(f"Could not refresh {NAME}. Retry with ./install.sh --local")
             return
         added = claude("marketplace", "add", REPO, "--sparse", ".claude-plugin", "plugins", check=False)
-        if not added.returncode and any(m["name"] == NAME for m in entries()):
+        if not added.returncode and any(m["name"] == NAME and official(m) for m in entries()):
             return
         print(f"GitHub did not register {NAME}. Using this checkout.", file=sys.stderr)
 

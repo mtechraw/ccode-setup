@@ -131,6 +131,12 @@ def agents(data, now, stale):
             yield f"No reported activity for {duration(quiet)}", "warn"
 
 
+def show_diff(tab, history):
+    if os.getenv("LETSCODE_PRIVACY") == "1":
+        return False
+    return tab == 1 or (tab == 0 and not history and os.getenv("LETSCODE_NO_PREVIEW") != "1")
+
+
 class Preview:
     """Short Git stream below the models. Never used when the user hides it."""
 
@@ -140,7 +146,7 @@ class Preview:
         self.diff = None
 
     def rows(self, path, width, height):
-        if height < 4 or width < 22 or not path or os.getenv("LETSCODE_NO_PREVIEW") == "1":
+        if height < 4 or width < 22 or not path or not show_diff(0, False):
             return []
         now = time.time()
         if path != self.path or now >= self.refresh:
@@ -165,6 +171,8 @@ def detail_rows(lines, width, wrapped):
 
 
 def monitor(screen, directories, snapshot=dict, alive=lambda: True):
+    if os.getenv("LETSCODE_PRIVACY") == "1":
+        raise SystemExit("Activity hidden by LETSCODE_PRIVACY.")
     screen.keypad(True)
     screen.timeout(250)
     try:
@@ -190,7 +198,7 @@ def monitor(screen, directories, snapshot=dict, alive=lambda: True):
             paths = list(dict.fromkeys([*directories, *trees]))
             selected %= len(paths)
             path = paths[selected]
-            if tab == 1 or (tab == 0 and not history):
+            if show_diff(tab, history):
                 latest = changes(path)
                 if latest != diff or cached is None or cached[0] != path:
                     diff, stamp, cached = latest, now, None
@@ -238,7 +246,7 @@ def monitor(screen, directories, snapshot=dict, alive=lambda: True):
                 ]
             rows = [[("● " + ("Task progress" if tab == 0 else tabs[tab]), "purple")], []]
             rows.extend(detail_rows(lines or [("No session data available", "dim")], width, wrapped))
-        if tab == 1 or (tab == 0 and not history):
+        if show_diff(tab, history):
             if cached != (path, width, wrapped):
                 diff_view = list(stream(path, diff, width, stamp, wrapped))
                 cached = (path, width, wrapped)

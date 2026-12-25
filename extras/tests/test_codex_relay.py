@@ -179,6 +179,9 @@ esac
 
     def test_hud(self):
         hud = runpy.run_path(str(EXTRAS / "letscode-hud"))
+        session = hud["Session"]()
+        session.item(dict(type="CommandExecution", command=["client", "--token", "placeholder"]), True)
+        self.assertNotIn("placeholder", str(session.commands))
         self.assertEqual(hud["TABS"][0], "Models")
         rows = hud["model_rows"]([dict(model="custom", role="sub", working=True,
                                        tokens=3456, reason="quick helper")], 40)

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # System packages and native AI clients, sourced by install.sh before plugin setup.
 has() { command -v "$1" >/dev/null 2>&1; }
 

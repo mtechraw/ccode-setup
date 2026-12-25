@@ -186,7 +186,8 @@ def render(state, width, now, waited=0, height=None):
     rows = model_rows(state, now)
     is_working = any(row[2] for row in rows)
     status = ("● Working", GREEN) if is_working else ("● Ready", AMBER)
-    header = [line(width, ("Claude", BOLD), ("   a activity", GREY), right=[status])]
+    hint = "   a activity · a→4 usage" if width >= 42 else "   a activity"
+    header = [line(width, ("Claude", BOLD), (hint, GREY), right=[status])]
     route = as_dict(state.get("route"))
     reason = clean(route.get("reason", ""))
     effort = clean(route.get("effort", ""))

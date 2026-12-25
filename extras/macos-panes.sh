@@ -35,12 +35,13 @@ macos_panes() {
     return
   fi
 
+  [[ ${LETSCODE_CLI_NO_HUD:-0} != 1 ]] || return
   local -a dashboard
   if [[ $client == claude ]]; then
     run_id="letscode-cli-$$-$RANDOM"
     dashboard=("$bin_dir/letscode-cli-models" "$run_id" "$$")
   else
-    [[ ${LETSCODE_CLI_NO_HUD:-0} != 1 && ${LETSCODE_NO_ROUTER:-0} != 1 ]] || return
+    [[ ${LETSCODE_NO_ROUTER:-0} != 1 ]] || return
     dashboard=("$bin_dir/letscode-hud" "$$")
   fi
   if [[ ! -x ${dashboard[0]} ]] || ! tmux split-window -vd -t "$right" -l 50% \

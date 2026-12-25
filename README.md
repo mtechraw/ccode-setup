@@ -235,7 +235,7 @@ Set a variable before the command to try it for one launch. For example, `LETSCO
 |---|---|
 | `LETSCODE_CLI_NO_PANES=1` | Stays in the current terminal, without side panes |
 | `LETSCODE_CLI_NO_BOOT=1` | Skips the boot screen (any key also skips it) |
-| `LETSCODE_CLI_NO_HUD=1` | Suppress the Codex model pane on macOS or WSL while keeping the shell |
+| `LETSCODE_CLI_NO_HUD=1` | Keep the shell and hide the model pane for either client on macOS or for Codex on WSL |
 | `LETSCODE_NO_ROUTER=1` | Open Codex without the routing relay or its temporary helper settings |
 | `LETSCODE_NO_PREVIEW=1` | Hide automatic previews in model panes and Tasks. The explicit Diff tab remains available. On WSL this keeps the session in the current terminal. |
 | `LETSCODE_PRIVACY=1` | Hide LetsCode dashboards, activity and side panes. Claude runs directly without HUD routing. Client chat, status lines, provider requests and client history are unaffected. |
@@ -261,7 +261,7 @@ The model panes show a short preview when there is room. For a terminal-only pre
 | **1** | Task summary above the live diff. Press **p** to switch between the summary and detailed scopes, checks and recent progress. |
 | **2** | Tracked changes against HEAD, refreshed every two seconds. Use **[** and **]** to switch repositories and task worktrees. Large diffs stop at 64 KiB. |
 | **3** | Helpers, elapsed time, last reported activity, tokens and effort where available |
-| **4** | Remaining context, usage limits, reset times and estimated routing cache lifetime when reported |
+| **4** | Context window, remaining context, usage limits, reset times and estimated routing cache lifetime when reported. Claude also shows session token totals by model, excluding cache reads. |
 | **5** | Toggle colour with **c**, wrapping with **w**, or adjust the quiet threshold with **+** and **-** for this view |
 | **Tab**, **←**, **→** | Switch views |
 | **↑**, **↓**, **PgUp**, **PgDn** | Scroll |

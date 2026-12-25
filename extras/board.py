@@ -85,11 +85,24 @@ def meters(data):
         n = round(16 * ratio)
         yield "Context " + "━" * n + "·" * (16 - n) + f" {ratio:.0%}", "title"
         yield f"{max(0, size - used):,} tokens remaining", "plain"
+    elif isinstance(size, int) and size > 0:
+        yield f"Context window · {size:,} tokens", "title"
+        yield "Context usage not reported yet", "dim"
     for limit in data.get("limits", []):
         name = {"five_hour": "5h", "seven_day": "7d"}.get(limit["kind"], limit["kind"])
         yield f"{name}  {limit['percentUsed']}% used · resets in {countdown(limit.get('resetsAt'))}", "plain"
     if data.get("loadedUntil", 0) > time.time():
         yield f"Routing cache estimate · {countdown(data['loadedUntil'])}", "warn"
+    # Claude reports session totals separately from current context usage.
+    tokens = data.get("tokens")
+    if isinstance(tokens, dict):
+        counts = [(model, n) for model, n in tokens.items() if isinstance(n, int)]
+        if counts:
+            yield f"Session tokens · {sum(n for _, n in counts):,}", "title"
+            for model, count in sorted(counts, key=lambda item: -item[1]):
+                yield f"{model}  {count:,}", "plain"
+        else:
+            yield "Waiting for Claude to report model usage", "dim"
 
 
 def tasks(items, now, stale):

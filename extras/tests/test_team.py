@@ -109,6 +109,21 @@ class Team(unittest.TestCase):
         for word in ("400 tokens remaining", "7d", "42%", "No reported activity", "1,250"):
             self.assertIn(word, str(rows))
 
+    def test_claude_usage_before_and_after_first_turn(self):
+        state = {"context": {"window": 1_000_000}, "limits": [], "tokens": {}}
+        initial = str(list(board.meters(state)))
+        self.assertIn("1,000,000 tokens", initial)
+        self.assertIn("Waiting for Claude", initial)
+        self.assertNotIn("remaining", initial)
+        state["context"]["tokens"] = 100
+        state["tokens"] = {"claude-sonnet": 1200, "claude-opus": 3400}
+        reported = str(list(board.meters(state)))
+        self.assertIn("999,900 tokens remaining", reported)
+        self.assertIn("Session tokens · 4,600", reported)
+        self.assertIn("claude-opus  3,400", reported)
+        self.assertIn("claude-sonnet  1,200", reported)
+        self.assertNotIn("Waiting", reported)
+
     def test_codex_roles_and_limits(self):
         with patch.dict(os.environ, LETSCODE_MAX_AGENTS="5"):
             self.assertIn("agents.max_concurrent_threads_per_session=5", helper_args(self.home))
@@ -142,6 +157,12 @@ class Team(unittest.TestCase):
         narrow = list(view.diff_rows([diff[0], ("+修正修正", "good")], 3))
         self.assertEqual(len(narrow), 4)
         self.assertNotIn("\x1b]0;", view.ansi([("bad\x1b]0;title\x07", "plain")]))
+
+    def test_long_diff_heading_fits_model_pane(self):
+        diff = [("@@ -1 +1 @@", "title"), ("@@ -10 +10 @@ " + "修正" * 25, "title")]
+        [heading] = view.diff_rows(diff, 50, wrap=False)
+        self.assertLessEqual(view.cells(heading[0][0]), 50)
+        self.assertTrue(heading[0][0].endswith("…"))
 
     def test_preview_can_be_disabled(self):
         with patch.dict(os.environ, LETSCODE_NO_PREVIEW="1"), patch.object(board, "changes") as read:

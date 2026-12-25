@@ -222,7 +222,7 @@ def diff_rows(diff, width, wrap=True):
             in_hunk = True
             if not index or diff[index - 1][0].startswith("+++ "):
                 continue
-            yield [("  ···  " + text[match.end() :].strip(), "dim")]
+            yield [(clip("  ···  " + text[match.end() :].strip(), width), "dim")]
         elif not in_hunk and text.startswith(("index ", "--- ", "+++ ")):
             continue
         elif in_hunk and text.startswith(("+", "-", " ")):

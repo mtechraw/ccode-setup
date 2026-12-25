@@ -81,6 +81,12 @@ esac
                 self.assertIn("split-window -vd -t %1", calls)
                 self.assertIn(hud, calls)
                 os.unlink(log)
+                self.run_it(client, OSTYPE="darwin", LETSCODE_CLI_NO_PANES="0", LETSCODE_CLI_NO_HUD="1")
+                with open(log) as f:
+                    calls = f.read()
+                self.assertEqual(calls.count("split-window"), 1)
+                self.assertNotIn(hud, calls)
+                os.unlink(log)
                 self.run_it(client, OSTYPE="darwin", LETSCODE_CLI_NO_PANES="0", TMUX="existing")
                 self.run_it(client, OSTYPE="darwin", LETSCODE_CLI_NO_PANES="0", SSH_CONNECTION="remote")
                 self.run_it(client, OSTYPE="darwin")
